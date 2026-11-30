@@ -5,7 +5,7 @@ import ProductCard from "./Card";
 import Nav from "./Nav"; // Logo, login, cart etc. aapke Nav se hi aate hain (unchanged)
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
-import ScrollMorphHero from "./scroll-morph-hero"; // adjust path if your ui folder is elsewhere
+import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
@@ -307,9 +307,9 @@ const Home = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [companyModalOpen]);
 
-  // Scroll-morph hero ke liye plain image URLs (banners ki images)
+  // Curved row ki images = banners ki images (memo, taaki preload baar-baar na ho)
   const heroImages = useMemo(
-    () => slideData.map((s) => getImageUrl(s.image)),
+    () => slideData.map((s) => ({ src: getImageUrl(s.image), alt: s.title || "" })),
     [slideData]
   );
 
@@ -327,6 +327,7 @@ const Home = () => {
   );
 
   const current = slideData[active] || slideData[0];
+  const currentImageUrl = getImageUrl(current?.image);
 
   const handleBuyNow = () => {
     if (current?.productId) navigate(`/product/${current.productId}`);
@@ -371,13 +372,13 @@ const Home = () => {
 
       {/* ========== SCROLLABLE CONTENT BELOW FIXED NAVBAR ========== */}
       <div className="pt-16 sm:pt-20 pb-[76px] md:pb-0">
-        {/* ===== ANNOUNCEMENT BAR ===== */}
+        {/* ===== NEW: ANNOUNCEMENT BAR ===== */}
         <div className="flex items-center justify-center gap-4 sm:gap-8 px-3 py-2 text-[11px] sm:text-sm text-center" style={{ background: COLOR.SOFT }}>
           <span className="flex items-center gap-1.5"><Truck size={15} /> Free Delivery on orders above ₹1,999</span>
           <span className="hidden sm:inline">GST Input Tax Credit Available</span>
         </div>
 
-        {/* ===== CATEGORY LINKS (desktop) ===== */}
+        {/* ===== NEW: CATEGORY LINKS (desktop) ===== */}
         <nav className="hidden md:flex justify-center gap-8 py-2.5 bg-white border-b border-[#E6E8EB] text-sm font-medium">
           {navLinks.map((l, i) => (
             <button
@@ -411,88 +412,87 @@ const Home = () => {
           </div>
         </div>
 
-        {/* ========== HERO SHOWCASE (scroll-morph) ========== */}
+        {/* ========== HERO SHOWCASE (curved tilted image row) ========== */}
         <section
           className="relative w-full overflow-hidden"
           style={{ background: COLOR.HERO_BG }}
           onMouseEnter={() => setPaused(true)}
           onMouseLeave={() => setPaused(false)}
         >
-          <ScrollMorphHero
+          <TiltedGridHero
             images={heroImages}
-            dark
-            bgColor={COLOR.HERO_BG}
-            introTitle="Engineered for Excellence."
-            introSubtitle="SCROLL TO EXPLORE"
-            heading="Pedwal Master Collection"
-            description="Drop forged, induction hardened tools built for professionals. Hover a card and click to view the product."
-            onSelect={(idx) => setActive(idx)}
-            className="h-[640px] sm:h-[720px]"
-          />
-
-          {/* Product info + CTAs for the selected slide */}
-          <div
-            className="relative z-10 flex flex-col items-center gap-4 px-5 py-6 text-center border-t"
-            style={{ background: COLOR.HERO_PANEL, borderColor: COLOR.HERO_LINE }}
+            speed={5}
+            tileHeight={26}
+            gap={8}
+            axis={55}
+            curve={75}
+            fade={12}
+            className="h-[780px] sm:h-[680px] w-full"
           >
-            <div className="flex flex-col items-center gap-2 max-w-3xl">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/70">
-                <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: COLOR.AMBER }} />
-                <span className="text-xs font-semibold tracking-wide text-white">{current?.tagline || "Premium Series"}</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight leading-[1.1] text-white uppercase">
-                {current?.title || "Featured Tool"}
-              </h1>
-              <p className="text-sm sm:text-base max-w-md" style={{ color: COLOR.HERO_TEXT_SOFT }}>
-                {current?.specs || "High quality industrial tools built for professionals"}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap justify-center gap-2.5">
-              {[
-                { icon: Wrench, label: "Drop Forged" },
-                { icon: Zap, label: "Hardened Edge" },
-                { icon: ShieldCheck, label: "Quality Assured" },
-              ].map(({ icon: Icon, label }) => (
-                <div key={label} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold text-white" style={{ background: "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.25)" }}>
-                  <Icon size={13} style={{ color: COLOR.AMBER }} />
-                  {label}
+            <div className="relative z-10 flex h-full flex-col items-center justify-between px-5 pt-8 sm:pt-10 pb-6 text-center">
+              {/* TOP: tagline + title + specs */}
+              <div className="flex flex-col items-center gap-3 max-w-3xl">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/70">
+                  <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: COLOR.AMBER }} />
+                  <span className="text-xs font-semibold tracking-wide text-white">{current?.tagline || "Premium Series"}</span>
                 </div>
-              ))}
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.1] text-white uppercase">
+                  {current?.title || "Featured Tool"}
+                </h1>
+                <p className="text-sm sm:text-base max-w-md" style={{ color: COLOR.HERO_TEXT_SOFT }}>
+                  {current?.specs || "High quality industrial tools built for professionals"}
+                </p>
+              </div>
+
+              {/* BOTTOM: pills + buttons */}
+              <div className="flex flex-col items-center gap-4 pointer-events-auto">
+                <div className="flex flex-wrap justify-center gap-2.5">
+                  {[
+                    { icon: Wrench, label: "Drop Forged" },
+                    { icon: Zap, label: "Hardened Edge" },
+                    { icon: ShieldCheck, label: "Quality Assured" },
+                  ].map(({ icon: Icon, label }) => (
+                    <div key={label} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold text-white" style={{ background: "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.25)" }}>
+                      <Icon size={13} style={{ color: COLOR.AMBER }} />
+                      {label}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto">
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="group px-7 py-3.5 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all duration-300 hover:-translate-y-1 hover:brightness-110 active:scale-[0.98] cursor-pointer text-white uppercase"
+                    style={{ background: `linear-gradient(135deg, ${COLOR.AMBER} 0%, ${COLOR.AMBER_DARK} 100%)` }}
+                  >
+                    <ShoppingBag size={18} className="group-hover:scale-110 transition-transform" />
+                    <span>Buy Now</span>
+                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExplore3DProduct}
+                    className="px-5 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 cursor-pointer bg-white text-[#15181C]"
+                  >
+                    <Rotate3d size={17} style={{ color: COLOR.AMBER }} />
+                    <span>Explore Product</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setCompanyModalOpen(true)}
+                    className="px-5 py-3.5 rounded-xl font-bold text-sm border flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 hover:bg-white/10 cursor-pointer text-white"
+                    style={{ borderColor: "rgba(255,255,255,0.45)" }}
+                  >
+                    <Building2 size={17} style={{ color: COLOR.AMBER }} />
+                    <span>Company Details</span>
+                  </button>
+                </div>
+              </div>
             </div>
-
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={handleBuyNow}
-                className="group px-7 py-3.5 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all duration-300 hover:-translate-y-1 hover:brightness-110 active:scale-[0.98] cursor-pointer text-white uppercase"
-                style={{ background: `linear-gradient(135deg, ${COLOR.AMBER} 0%, ${COLOR.AMBER_DARK} 100%)` }}
-              >
-                <ShoppingBag size={18} className="group-hover:scale-110 transition-transform" />
-                <span>Buy Now</span>
-                <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExplore3DProduct}
-                className="px-5 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 cursor-pointer bg-white text-[#15181C]"
-              >
-                <Rotate3d size={17} style={{ color: COLOR.AMBER }} />
-                <span>Explore Product</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCompanyModalOpen(true)}
-                className="px-5 py-3.5 rounded-xl font-bold text-sm border flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 hover:bg-white/10 cursor-pointer text-white"
-                style={{ borderColor: "rgba(255,255,255,0.45)" }}
-              >
-                <Building2 size={17} style={{ color: COLOR.AMBER }} />
-                <span>Company Details</span>
-              </button>
-            </div>
-          </div>
+          </TiltedGridHero>
 
           {/* Thumbnail bar: click karne par title/specs badal jaate hain */}
           <div className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 overflow-x-auto border-t" style={{ background: COLOR.HERO_PANEL, borderColor: COLOR.HERO_LINE }}>
@@ -532,7 +532,7 @@ const Home = () => {
           </section>
         </ScrollReveal>
 
-        {/* ===== TRUST STRIP ===== */}
+        {/* ===== NEW: TRUST STRIP ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -549,7 +549,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== CATEGORY CHIPS ===== */}
+        {/* ===== NEW: CATEGORY CHIPS ===== */}
         <ScrollReveal delay={60}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
             <div className="flex gap-3 overflow-x-auto md:grid md:grid-cols-6 md:overflow-visible pb-1">
@@ -576,7 +576,7 @@ const Home = () => {
           </main>
         </ScrollReveal>
 
-        {/* ===== FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
+        {/* ===== NEW: FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
             <div className="text-center mb-4">
@@ -601,7 +601,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== BULK ORDER BANNER ===== */}
+        {/* ===== NEW: BULK ORDER BANNER ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="rounded-2xl p-6 sm:p-8 text-white flex flex-wrap items-center justify-between gap-4" style={{ background: `linear-gradient(120deg, ${COLOR.STEEL_DARK}, ${COLOR.STEEL})` }}>
@@ -616,7 +616,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== STATS ROW ===== */}
+        {/* ===== NEW: STATS ROW ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
