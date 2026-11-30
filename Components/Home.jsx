@@ -5,7 +5,7 @@ import ProductCard from "./Card";
 import Nav from "./Nav"; // Logo, login, cart etc. aapke Nav se hi aate hain (unchanged)
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
-import ScrollMorphHero from "../components/ui/scroll-morph-hero"; // adjust path if your ui folder is elsewhere
+import ScrollMorphHero from "./scroll-morph-hero"; // adjust path if your ui folder is elsewhere
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
