@@ -3,11 +3,10 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import ProductCard from "./Card";
 import Nav from "./Nav"; // Logo, login, cart etc. aapke Nav se hi aate hain (unchanged)
-import RandomImg from "./RandomImg";
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
 import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
-
+import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
   ShoppingBag, Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
@@ -314,6 +313,19 @@ const Home = () => {
     [slideData]
   );
 
+  // Folder ke andar ke 4 prints (banners ki pehli 4 images)
+  const lookbookSheets = useMemo(
+    () =>
+      slideData.slice(0, 4).map((s, i) => ({
+        image: getImageUrl(s.image),
+        alt: s.title || "Pedwal tool",
+        code: `Item 0${i + 1}`,
+        title: s.title || "Pedwal Tool",
+        detail: s.specs || s.tagline || "",
+      })),
+    [slideData]
+  );
+
   const current = slideData[active] || slideData[0];
   const currentImageUrl = getImageUrl(current?.image);
 
@@ -365,8 +377,6 @@ const Home = () => {
           <span className="flex items-center gap-1.5"><Truck size={15} /> Free Delivery on orders above ₹1,999</span>
           <span className="hidden sm:inline">GST Input Tax Credit Available</span>
         </div>
-
-        <RandomImg />
 
         {/* ===== NEW: CATEGORY LINKS (desktop) ===== */}
         <nav className="hidden md:flex justify-center gap-8 py-2.5 bg-white border-b border-[#E6E8EB] text-sm font-medium">
@@ -564,6 +574,31 @@ const Home = () => {
             </div>
             <ProductCard />
           </main>
+        </ScrollReveal>
+
+        {/* ===== NEW: FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
+        <ScrollReveal>
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+            <div className="text-center mb-4">
+              <h2 className="text-base sm:text-xl font-extrabold uppercase tracking-tight">Pedwal Catalogue</h2>
+              <p className="text-xs sm:text-sm text-[#6B7280] mt-1">Folder par click karke hamare tools ke prints dekhiye</p>
+            </div>
+            <div className="rounded-2xl overflow-hidden border border-[#E6E8EB] shadow-sm">
+              <FrostedFolderLookbook
+                sheets={lookbookSheets}
+                title="Pedwal Tools"
+                subtitle="Industrial hand tools catalogue"
+                line="Pedwal Life Creation"
+                footer="Premium grade"
+                wordmark="Pedwal"
+                openLabel="Open catalogue"
+                closeLabel="Close catalogue"
+                tint="#F26B1D"
+                background={COLOR.HERO_PANEL}
+                height="680px"
+              />
+            </div>
+          </div>
         </ScrollReveal>
 
         {/* ===== NEW: BULK ORDER BANNER ===== */}
