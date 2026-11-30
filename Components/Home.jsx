@@ -7,6 +7,7 @@ import RandomImg from "./RandomImg";
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
 import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
+
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
   ShoppingBag, Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
