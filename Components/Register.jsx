@@ -135,147 +135,248 @@ const Register = () => {
   ];
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-[#090d16] text-slate-100 relative overflow-hidden font-sans selection:bg-indigo-500 selection:text-white px-4 py-12">
-      {/* Dynamic Ambient Background Gradients */}
-      <div className="absolute top-0 -left-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-[128px] pointer-events-none" />
-      <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-purple-600/15 rounded-full blur-[140px] pointer-events-none" />
+    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F4F6F9] text-slate-900 relative overflow-hidden font-sans selection:bg-[#E87A24] selection:text-white">
+      {/* Left Brand Panel (Dark Slate + Orange Accent) */}
+      <div className="hidden lg:flex lg:w-[46%] xl:w-[44%] relative bg-[#1B2D3C] text-white p-12 xl:p-16 flex-col justify-between overflow-hidden">
+        {/* Left Orange Accent Bar */}
+        <span className="absolute left-0 top-12 bottom-12 w-1.5 bg-[#E87A24] rounded-r" />
 
-      <div className="w-full max-w-md relative z-10">
-        {/* Main Card */}
-        <div className="bg-slate-900/60 backdrop-blur-xl border border-slate-800/80 rounded-2xl p-8 sm:p-10 shadow-2xl shadow-indigo-950/40">
-          
-          {/* Header */}
-          <div className="flex flex-col items-center text-center mb-8">
+        {/* Subtle Decorative Tool Line-Art SVG */}
+        <svg
+          className="pointer-events-none absolute -bottom-8 -right-8 w-80 h-80 text-white/[0.06]"
+          viewBox="0 0 240 240"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+        >
+          <circle cx="70" cy="175" r="34" />
+          <circle cx="70" cy="175" r="12" />
+          <path d="M128 62l48 48-16 16-48-48z" />
+          <path d="M152 86l36-36a18 18 0 0124 24l-36 36" />
+          <path d="M92 122l58 58-14 14-58-58z" />
+        </svg>
+
+        {/* Brand Logo */}
+        <div className="relative z-10 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1.5">
             <img
               src="/pedwallogo.png"
-              alt="Pedwal Logo"
-              className="h-10 w-auto object-contain mb-4 drop-shadow-md"
+              alt="Pedwal.in Logo"
+              className="h-full w-full object-contain"
               onError={(e) => {
-                e.target.style.display = "none";
+                e.currentTarget.style.display = "none";
               }}
             />
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              Create an account
-            </h1>
-            <p className="text-slate-400 text-xs mt-1">
-              Join Pedwal today for a seamless shopping experience
-            </p>
+          </div>
+          <span className="text-2xl font-extrabold tracking-tight">
+            <span className="text-[#E87A24]">Pedwal</span>
+            <span className="text-slate-200">.in</span>
+          </span>
+        </div>
+
+        {/* Hero Copy */}
+        <div className="relative z-10 max-w-md space-y-5 my-auto">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E87A24]/15 border border-[#E87A24]/30 text-[#F39A52] text-xs font-semibold tracking-wide">
+            <span className="w-2 h-2 rounded-full bg-[#E87A24]" />
+            Handtools & Hardware Store
           </div>
 
-          {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {fields.map((field) => (
-              <div key={field.name}>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">
-                  {field.label}
+          <h1 className="text-4xl xl:text-5xl font-extrabold tracking-tight leading-[1.15] text-white">
+            Join{" "}
+            <span className="text-[#E87A24]">Pedwal.in</span>
+          </h1>
+
+          <p className="text-xl xl:text-2xl font-semibold text-slate-200 leading-snug">
+            Power Your Business.
+          </p>
+
+          <p className="text-slate-300/85 text-sm leading-relaxed">
+            Create your account to shop reliable handtools, manage orders, and
+            get smooth access to your Pedwal profile.
+          </p>
+        </div>
+
+        {/* Footer */}
+        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
+          <span>© {new Date().getFullYear()} Pedwal.in</span>
+          <div className="flex gap-4">
+            <a
+              href="#privacy"
+              onClick={(e) => e.preventDefault()}
+              className="hover:text-white transition-colors"
+            >
+              Privacy
+            </a>
+            <a
+              href="#terms"
+              onClick={(e) => e.preventDefault()}
+              className="hover:text-white transition-colors"
+            >
+              Terms
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* Right Form Panel */}
+      <div className="flex-1 flex flex-col justify-center items-center px-4 py-8 sm:px-8 lg:px-14 relative z-10">
+        <div className="w-full max-w-md">
+          {/* Mobile Brand Header */}
+          <div className="lg:hidden flex items-center justify-center gap-2.5 mb-6">
+            <div className="w-10 h-10 rounded-xl bg-[#1B2D3C] flex items-center justify-center p-1.5 shadow-sm">
+              <img
+                src="/pedwallogo.png"
+                alt="Pedwal.in Logo"
+                className="h-full w-full object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            </div>
+            <span className="text-2xl font-extrabold tracking-tight text-[#1B2D3C]">
+              <span className="text-[#E87A24]">Pedwal</span>.in
+            </span>
+          </div>
+
+          {/* Auth Card */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-9 shadow-[0_12px_36px_-12px_rgba(27,45,60,0.12)]">
+            <div className="mb-6">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#E87A24]">
+                Pedwal.in
+              </p>
+              <h2 className="text-2xl font-bold text-slate-900 tracking-tight mt-1">
+                Create Your Pedwal Account
+              </h2>
+              <p className="text-slate-500 text-sm mt-1">
+                Join Pedwal today for a seamless shopping experience.
+              </p>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {fields.map((field) => (
+                <div key={field.name}>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    {field.label}
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
+                      {field.icon}
+                    </span>
+                    <input
+                      type={field.type}
+                      name={field.name}
+                      value={form[field.name]}
+                      onChange={handleChange}
+                      placeholder={field.placeholder}
+                      maxLength={field.maxLength}
+                      className="w-full bg-slate-50/70 border border-slate-300 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#E87A24] focus:ring-2 focus:ring-[#E87A24]/20 transition-all"
+                    />
+                  </div>
+                </div>
+              ))}
+
+              {/* Password */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Password
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
-                    {field.icon}
+                    <Lock size={16} className="text-slate-400" />
                   </span>
                   <input
-                    type={field.type}
-                    name={field.name}
-                    value={form[field.name]}
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    value={form.password}
                     onChange={handleChange}
-                    placeholder={field.placeholder}
-                    maxLength={field.maxLength}
-                    className="w-full bg-slate-950/60 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                    placeholder="At least 6 characters"
+                    className="w-full bg-slate-50/70 border border-slate-300 rounded-xl pl-10 pr-11 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#E87A24] focus:ring-2 focus:ring-[#E87A24]/20 transition-all"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
                 </div>
               </div>
-            ))}
 
-            {/* Password */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">
-                Password
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
-                  <Lock size={16} className="text-slate-400" />
-                </span>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  name="password"
-                  value={form.password}
-                  onChange={handleChange}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-950/60 border border-slate-800 rounded-xl pl-10 pr-11 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
-                >
-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
+              {/* Confirm Password */}
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Confirm Password
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
+                    <Lock size={16} className="text-slate-400" />
+                  </span>
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    name="confirmPassword"
+                    value={form.confirmPassword}
+                    onChange={handleChange}
+                    placeholder="Re-enter your password"
+                    className="w-full bg-slate-50/70 border border-slate-300 rounded-xl pl-10 pr-11 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none focus:bg-white focus:border-[#E87A24] focus:ring-2 focus:ring-[#E87A24]/20 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={
+                      showConfirmPassword
+                        ? "Hide confirm password"
+                        : "Show confirm password"
+                    }
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff size={16} />
+                    ) : (
+                      <Eye size={16} />
+                    )}
+                  </button>
+                </div>
               </div>
+
+              {/* Submit Button */}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#E87A24] hover:bg-[#d56c19] text-white font-semibold py-2.5 sm:py-3 rounded-xl shadow-sm transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed mt-2 flex items-center justify-center gap-2 text-sm cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={16} />
+                    CREATE ACCOUNT
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* Footer Navigation */}
+            <div className="mt-6 pt-5 border-t border-slate-100 text-center text-xs text-slate-600">
+              Already have an account?{" "}
+              <Link
+                to="/login"
+                className="text-[#E87A24] hover:text-[#cf6716] font-bold transition-colors"
+              >
+                Sign in
+              </Link>
             </div>
-
-            {/* Confirm Password */}
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">
-                Confirm Password
-              </label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2">
-                  <Lock size={16} className="text-slate-400" />
-                </span>
-                <input
-                  type={showConfirmPassword ? "text" : "password"}
-                  name="confirmPassword"
-                  value={form.confirmPassword}
-                  onChange={handleChange}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-950/60 border border-slate-800 rounded-xl pl-10 pr-11 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors"
-                >
-                  {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                </button>
-              </div>
-            </div>
-
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 mt-4 flex items-center justify-center gap-2 text-sm"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating Account...
-                </>
-              ) : (
-                <>
-                  <UserPlus size={16} />
-                  Create Account
-                </>
-              )}
-            </button>
-          </form>
-
-          {/* Footer Navigation */}
-          <div className="mt-8 pt-6 border-t border-slate-800/80 text-center text-xs text-slate-400">
-            Already have an account?{" "}
-            <Link
-              to="/login"
-              className="text-indigo-400 hover:text-indigo-300 font-semibold transition-colors"
-            >
-              Sign in
-            </Link>
           </div>
-        </div>
 
-        {/* Bottom Subtext */}
-        <p className="text-center text-xs text-slate-500 mt-6">
-          Encrypted & Secure Registration &middot; Pedwal
-        </p>
+          {/* Bottom Subtext */}
+          <p className="text-center text-xs text-slate-500 mt-5">
+            Encrypted & Secure Registration · Pedwal.in
+          </p>
+        </div>
       </div>
     </div>
   );
