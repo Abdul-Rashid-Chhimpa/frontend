@@ -80,7 +80,7 @@ const STEEL_DARK = "#17303E";
 
 // Desktop par sidebar + products panel ki fixed height (andar scroll hota hai)
 const PANEL_HEIGHT = "lg:h-[calc(100vh-7rem)] lg:min-h-[580px]";
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 15; // 5 ke multiple -> rows poori bharti hain (5 x 3)
 
 const SORT_OPTIONS = [
   { value: "featured", label: "Featured" },
@@ -229,7 +229,7 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
               alt={`${alt || "Product"} ${i + 1}`}
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
-              className="w-full h-full object-contain p-1 sm:p-1.5 mix-blend-multiply group-hover:scale-105 transition duration-500 select-none"
+              className="w-full h-full object-contain p-1 mix-blend-multiply group-hover:scale-105 transition duration-500 select-none"
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "https://placehold.co/400x400?text=No+Image";
@@ -240,7 +240,7 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
       </div>
 
       {count > 1 && (
-        <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-1.5 py-1 rounded-full bg-black/10">
+        <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/10">
           {images.map((_, i) => (
             <span
               key={i}
@@ -711,19 +711,15 @@ const Card = () => {
       }}
     >
       <div
-        className="relative aspect-square overflow-hidden shimmer"
+        className="relative aspect-[4/3] overflow-hidden shimmer"
         style={{ background: "rgba(230, 232, 235, 0.6)" }}
       />
-      <div className="p-2.5 sm:p-3">
-        <div className="h-3.5 w-3/4 rounded-md shimmer" style={{ background: "rgba(230, 232, 235, 0.7)" }} />
+      <div className="p-2">
+        <div className="h-3 w-3/4 rounded-md shimmer" style={{ background: "rgba(230, 232, 235, 0.7)" }} />
         <div className="h-2.5 w-1/2 rounded-md shimmer mt-2" style={{ background: "rgba(230, 232, 235, 0.6)" }} />
-        <div className="flex justify-between mt-3">
-          <div className="h-5 w-14 rounded-md shimmer" style={{ background: "rgba(230, 232, 235, 0.7)" }} />
-          <div className="h-5 w-8 rounded-md shimmer" style={{ background: "rgba(230, 232, 235, 0.6)" }} />
-        </div>
         <div className="grid grid-cols-2 gap-1.5 mt-3">
-          <div className="h-8 rounded-lg shimmer" style={{ background: "rgba(230, 232, 235, 0.7)" }} />
-          <div className="h-8 rounded-lg shimmer" style={{ background: "rgba(230, 232, 235, 0.6)" }} />
+          <div className="h-7 rounded-lg shimmer" style={{ background: "rgba(230, 232, 235, 0.7)" }} />
+          <div className="h-7 rounded-lg shimmer" style={{ background: "rgba(230, 232, 235, 0.6)" }} />
         </div>
       </div>
     </div>
@@ -731,15 +727,15 @@ const Card = () => {
 
   if (loading) {
     return (
-      <div style={{ background: BG }}>
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-6">
+      <div className="w-full" style={{ background: BG }}>
+        <div className="w-full px-3 sm:px-4 lg:px-6 2xl:px-8 py-6">
           <div className="h-8 w-48 rounded-lg shimmer mb-6" style={{ background: "rgba(230,232,235,0.7)" }} />
-          <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)] gap-6 lg:gap-8">
+          <div className="grid lg:grid-cols-[16rem_minmax(0,1fr)] gap-6 lg:gap-6">
             <div className="hidden lg:block">
               <div className="h-[460px] rounded-2xl shimmer" style={{ background: "rgba(23,48,62,0.25)" }} />
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
-              {Array.from({ length: 6 }).map((_, i) => renderSkeletonCard(i))}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
+              {Array.from({ length: 10 }).map((_, i) => renderSkeletonCard(i))}
             </div>
           </div>
         </div>
@@ -767,14 +763,15 @@ const Card = () => {
   const renderFilterPanel = (prefix) => {
     const switchId = `${uid}-${prefix}-stock`;
     return (
-      <div className="flex flex-col divide-y divide-[#E6E8EB]">
+      // px-1.5: checkbox / focus ring ab left se cut nahi hoga
+      <div className="flex flex-col divide-y divide-[#E6E8EB] px-1.5">
         {/* Category */}
         {categories.length > 0 && (
-          <fieldset className="pb-5">
+          <fieldset className="pb-5 min-w-0">
             <legend className={`${sectionTitleCls} mb-3`} style={{ color: MUTED }}>
               Category
             </legend>
-            <div className="flex flex-col gap-2.5 max-h-56 overflow-y-auto pr-1 products-scroll">
+            <div className="flex flex-col gap-2.5 max-h-56 overflow-y-auto pl-1.5 pr-2 py-1 -ml-1.5 products-scroll">
               {categories.map((category) => {
                 const Icon = getCategoryIcon(category);
                 const checked = selectedCategory.includes(category);
@@ -809,7 +806,7 @@ const Card = () => {
         )}
 
         {/* Price */}
-        <fieldset className="py-5">
+        <fieldset className="py-5 min-w-0">
           <legend className={`${sectionTitleCls} mb-3`} style={{ color: MUTED }}>
             Maximum price
           </legend>
@@ -834,11 +831,11 @@ const Card = () => {
         </fieldset>
 
         {/* Offers / New */}
-        <fieldset className="py-5">
+        <fieldset className="py-5 min-w-0">
           <legend className={`${sectionTitleCls} mb-3`} style={{ color: MUTED }}>
             Special
           </legend>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2.5 pl-0.5">
             <label className="flex items-center gap-2.5 text-sm cursor-pointer" style={{ color: INK }}>
               <input
                 type="checkbox"
@@ -889,11 +886,11 @@ const Card = () => {
 
         {/* Rating */}
         {hasAnyRating && (
-          <fieldset className="pt-5">
+          <fieldset className="pt-5 min-w-0">
             <legend className={`${sectionTitleCls} mb-3`} style={{ color: MUTED }}>
               Rating
             </legend>
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2.5 pl-0.5">
               {RATING_OPTIONS.map((option) => (
                 <label key={option.value} className="flex items-center gap-2.5 text-sm cursor-pointer" style={{ color: INK }}>
                   <input
@@ -1043,11 +1040,11 @@ const Card = () => {
 
     return (
       <div
-        className="relative lg:hidden shrink-0 overflow-hidden rounded-xl p-3 text-white"
+        className="relative lg:hidden shrink-0 overflow-hidden rounded-xl p-2.5 text-white"
         style={{ background: `linear-gradient(165deg, ${STEEL_DARK} 0%, #0E1B24 100%)` }}
       >
         <div key={`c-${cur._id}`} className="spot-text flex items-center gap-3">
-          <div className="group relative h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-white">
+          <div className="group relative h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-white">
             <ImageSlider images={getProductImages(cur)} alt={cur.name} interval={2600} />
           </div>
           <div className="min-w-0 flex-1">
@@ -1076,7 +1073,7 @@ const Card = () => {
   };
 
   // ======================================================
-  // PRODUCT CARD
+  // PRODUCT CARD (compact)
   // ======================================================
   const renderProductCard = (product, productIndex, isActive) => {
     const basePrice = getLowestPrice(product);
@@ -1098,6 +1095,8 @@ const Card = () => {
         (p) => p.variantGroup === product.variantGroup && p._id !== product._id
       ).length > 0;
 
+    const metaLine = [product.brand, product.material].filter(Boolean).join(" · ");
+
     return (
       <article
         key={product._id}
@@ -1110,13 +1109,13 @@ const Card = () => {
         style={{
           background: "linear-gradient(180deg, #FFFFFF 0%, #FAFBFC 100%)",
           border: `1px solid ${BORDER}`,
-          animationDelay: `${(productIndex % PAGE_SIZE) * 55}ms`,
+          animationDelay: `${(productIndex % PAGE_SIZE) * 40}ms`,
         }}
-        className={`card-in pcard group flex flex-col overflow-hidden rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4A5E] ${isActive ? "is-active" : ""}`}
+        className={`card-in pcard group flex flex-col overflow-hidden rounded-xl sm:rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4A5E] ${isActive ? "is-active" : ""}`}
       >
-        {/* Image (auto slider with all product images) */}
+        {/* Image (auto slider) - chhoti height: 4/3 */}
         <div
-          className="shine relative aspect-square overflow-hidden border-b"
+          className="shine relative aspect-[4/3] overflow-hidden border-b"
           style={{
             background: "linear-gradient(145deg, #F8FAFC 0%, #E9EDF1 100%)",
             borderColor: BORDER,
@@ -1132,14 +1131,14 @@ const Card = () => {
 
           {hasDiscount && (
             <span
-              className="absolute top-1.5 left-0 max-w-[88%] animated-discount-badge text-[9px] sm:text-[10px] font-bold leading-tight text-white pl-2 pr-3 py-1 flex items-center gap-0.5 shadow-md z-10 pointer-events-none"
+              className="absolute top-1 left-0 max-w-[90%] animated-discount-badge text-[8px] sm:text-[9px] font-bold leading-tight text-white pl-1.5 pr-2.5 py-0.5 flex items-center gap-0.5 shadow-md z-10 pointer-events-none"
               style={{
                 background: `linear-gradient(135deg, ${AMBER_DARK} 0%, #D9381E 100%)`,
                 clipPath: "polygon(0 0, 100% 0, 94% 100%, 0% 100%)",
               }}
             >
-              <Sparkles size={10} className="animate-pulse shrink-0" />
-              <span>
+              <Sparkles size={9} className="animate-pulse shrink-0" />
+              <span className="truncate">
                 {discountTagNote
                   ? `${discountTagNote} (${discountPercentage}% OFF)`
                   : `${discountPercentage}% OFF`}
@@ -1148,7 +1147,7 @@ const Card = () => {
           )}
 
           {product.isNewProduct && (
-            <span className="absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8px] font-extrabold uppercase text-white bg-emerald-600 shadow pointer-events-none">
+            <span className="absolute bottom-1 left-1 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[8px] font-extrabold uppercase text-white bg-emerald-600 shadow pointer-events-none">
               <span className="w-1 h-1 rounded-full bg-white animate-ping" />
               New
             </span>
@@ -1156,7 +1155,7 @@ const Card = () => {
 
           {!inStock && (
             <span
-              className="absolute top-1.5 right-1.5 z-10 text-[9px] font-semibold px-2 py-0.5 rounded-full pointer-events-none backdrop-blur"
+              className="absolute top-1 right-1 z-10 text-[8px] sm:text-[9px] font-semibold px-1.5 py-0.5 rounded-full pointer-events-none backdrop-blur"
               style={{ background: "rgba(255,255,255,0.88)", color: "#B4302F", border: "1px solid #F3C9C9" }}
             >
               Sold out
@@ -1165,92 +1164,77 @@ const Card = () => {
         </div>
 
         {/* Body */}
-        <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-2.5">
-          <div className="flex flex-col gap-1.5">
+        <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between gap-1.5 sm:gap-2">
+          <div className="flex flex-col gap-1">
             <h3
-              className="font-bold text-xs sm:text-sm line-clamp-2 leading-snug break-words"
+              className="font-bold text-[11px] sm:text-xs line-clamp-2 leading-snug break-words"
               style={{ color: INK }}
               title={product.name}
             >
               {product.name}
             </h3>
 
-            <StarRating rating={rating} size={11} />
+            <div className="flex items-center justify-between gap-1">
+              <StarRating rating={rating} size={10} />
+            </div>
 
-            <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px]">
-              <dt style={{ color: MUTED }}>Brand</dt>
-              <dd className="font-medium break-words" style={{ color: INK }}>
-                {product.brand || "N/A"}
-              </dd>
-              <dt style={{ color: MUTED }}>Material</dt>
-              <dd className="font-medium break-words" style={{ color: INK }}>
-                {product.material || "N/A"}
-              </dd>
-            </dl>
+            {metaLine && (
+              <p
+                className="text-[9px] sm:text-[10px] truncate"
+                style={{ color: MUTED }}
+                title={metaLine}
+              >
+                {metaLine}
+              </p>
+            )}
           </div>
 
           <div>
             <div
-              className="flex justify-between items-end pt-2 border-t"
+              className="flex justify-between items-end pt-1.5 border-t gap-1"
               style={{ borderColor: BORDER }}
             >
-              <div>
-                <p className="text-[9px] uppercase tracking-wide" style={{ color: MUTED }}>
-                  Price
-                </p>
+              <div className="min-w-0">
                 {hasDiscount ? (
-                  <>
-                    <div className="flex items-baseline gap-1 flex-wrap">
-                      <span className="text-base sm:text-lg font-extrabold tabular-nums" style={{ color: "#D9381E" }}>
-                        ₹{finalPrice}
-                      </span>
-                      <span className="text-[10px] text-gray-400 line-through font-medium tabular-nums">
-                        ₹{basePrice}
-                      </span>
-                    </div>
-                    <span
-                      className="mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[9px] font-bold"
-                      style={{ background: "#E4F3E9", color: "#1D7A43" }}
-                    >
-                      Save ₹{Math.max(basePrice - finalPrice, 0)}
+                  <div className="flex items-baseline gap-1 flex-wrap">
+                    <span className="text-sm sm:text-base font-extrabold tabular-nums" style={{ color: "#D9381E" }}>
+                      ₹{finalPrice}
                     </span>
-                  </>
+                    <span className="text-[9px] sm:text-[10px] text-gray-400 line-through font-medium tabular-nums">
+                      ₹{basePrice}
+                    </span>
+                  </div>
                 ) : (
-                  <span className="text-base sm:text-lg font-extrabold tabular-nums" style={{ color: INK }}>
+                  <span className="text-sm sm:text-base font-extrabold tabular-nums" style={{ color: INK }}>
                     ₹{basePrice}
                   </span>
                 )}
               </div>
 
-              <div className="text-right">
-                <p className="text-[9px] uppercase tracking-wide" style={{ color: MUTED }}>
-                  Stock
-                </p>
+              <span
+                className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-bold whitespace-nowrap"
+                style={{ color: inStock ? "#1D7A43" : "#B4302F" }}
+              >
                 <span
-                  className="inline-flex items-center gap-1 text-[11px] font-bold"
-                  style={{ color: inStock ? "#1D7A43" : "#B4302F" }}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full"
-                    style={{ background: inStock ? "#1D7A43" : "#B4302F" }}
-                  />
-                  {inStock ? `${product.stock} left` : "Out of stock"}
-                </span>
-              </div>
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ background: inStock ? "#1D7A43" : "#B4302F" }}
+                />
+                {inStock ? `${product.stock} left` : "Out"}
+              </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 mt-2.5">
+            <div className="grid grid-cols-2 gap-1 sm:gap-1.5 mt-1.5 sm:mt-2">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   goToProduct(product);
                 }}
-                className="buy-btn flex items-center justify-center gap-1 text-white rounded-xl py-2 text-[11px] sm:text-xs font-semibold hover:brightness-110 active:scale-95 transition"
+                className="buy-btn flex items-center justify-center gap-1 text-white rounded-lg py-1.5 text-[10px] sm:text-[11px] font-semibold hover:brightness-110 active:scale-95 transition"
                 style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)` }}
               >
                 Buy now
-                <ArrowRight size={13} className="transition-transform" />
+                <ArrowRight size={11} className="hidden sm:block transition-transform" />
               </button>
 
               <button
@@ -1260,7 +1244,7 @@ const Card = () => {
                   e.stopPropagation();
                   handleAddToCart(product, finalPrice);
                 }}
-                className="flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] sm:text-xs font-bold transition-all duration-300 disabled:cursor-not-allowed hover:brightness-105 active:scale-95"
+                className="flex items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] sm:text-[11px] font-bold transition-all duration-300 disabled:cursor-not-allowed hover:brightness-105 active:scale-95"
                 style={
                   !inStock || limitReached
                     ? { background: "#F1F2EF", color: MUTED }
@@ -1270,23 +1254,23 @@ const Card = () => {
                 }
               >
                 {limitReached ? (
-                  "Max in cart"
+                  "Max"
                 ) : justAdded ? (
                   <>
-                    <Check size={13} className="added-pop" />
+                    <Check size={12} className="added-pop" />
                     Added
                   </>
                 ) : (
                   <>
-                    <ShoppingCart size={13} />
-                    Add to cart
+                    <ShoppingCart size={12} />
+                    Add
                   </>
                 )}
               </button>
             </div>
 
             {limitMsgId === product._id && (
-              <p className="mt-1.5 text-[10px] font-semibold text-center" style={{ color: "#B4302F" }}>
+              <p className="mt-1 text-[9px] font-semibold text-center" style={{ color: "#B4302F" }}>
                 Sirf {product.stock} item available hain
               </p>
             )}
@@ -1303,7 +1287,7 @@ const Card = () => {
                     },
                   });
                 }}
-                className="w-full mt-1.5 py-1.5 rounded-xl border font-semibold text-[10px] sm:text-[11px] hover:bg-gray-50 active:scale-95 transition"
+                className="w-full mt-1 py-1 rounded-lg border font-semibold text-[9px] sm:text-[10px] hover:bg-gray-50 active:scale-95 transition"
                 style={{ borderColor: BORDER, color: STEEL }}
               >
                 View more varieties
@@ -1324,13 +1308,15 @@ const Card = () => {
 
   return (
     <div
+      className="w-full"
       style={{
         background: BG,
         backgroundImage:
           "radial-gradient(60% 40% at 0% 0%, rgba(240,164,32,0.10) 0%, rgba(240,164,32,0) 70%), radial-gradient(50% 40% at 100% 100%, rgba(43,74,94,0.10) 0%, rgba(43,74,94,0) 70%)",
       }}
     >
-      <div className="max-w-7xl mx-auto w-full px-3 sm:px-4 md:px-6 py-5 sm:py-8 flex flex-col gap-6">
+      {/* FULL WIDTH: max-w-7xl hata diya */}
+      <div className="w-full px-3 sm:px-4 lg:px-6 2xl:px-8 py-4 sm:py-6 flex flex-col gap-5">
         {/* Header */}
         <div className="flex max-w-xl flex-col gap-2">
           <span
@@ -1363,7 +1349,7 @@ const Card = () => {
         </div>
 
         {/* LAYOUT */}
-        <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+        <div className="grid gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
           {/* DESKTOP SIDEBAR: spotlight (fixed) + filters (scroll) */}
           <aside aria-label="Filters and spotlight" className={`hidden lg:flex flex-col gap-3 ${PANEL_HEIGHT}`}>
             {renderSpotlight()}
@@ -1396,10 +1382,10 @@ const Card = () => {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 products-scroll">
+              <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 products-scroll">
                 {renderFilterPanel("d")}
 
-                <div className="mt-6 border-t pt-5" style={{ borderColor: BORDER }}>
+                <div className="mt-6 border-t pt-5 px-1.5" style={{ borderColor: BORDER }}>
                   <h3 className="text-sm font-bold" style={{ color: INK }}>Store at a glance</h3>
                   <div className="grid grid-cols-2 gap-2.5 mt-3">
                     {glanceStats.map((s) => (
@@ -1411,7 +1397,7 @@ const Card = () => {
                   </div>
                 </div>
 
-                <div className="mt-6 border-t pt-5" style={{ borderColor: BORDER }}>
+                <div className="mt-6 border-t pt-5 px-1.5" style={{ borderColor: BORDER }}>
                   <div className="flex items-center gap-2">
                     <span className="w-1 h-4 rounded-full" style={{ background: AMBER }} />
                     <h3 className="text-sm font-bold" style={{ color: INK }}>Why Pedwal Tools</h3>
@@ -1440,8 +1426,8 @@ const Card = () => {
           {/* RESULTS PANEL */}
           <div className={`flex min-w-0 flex-col gap-3 ${PANEL_HEIGHT}`}>
             {/* Toolbar */}
-            <div className="flex shrink-0 flex-col gap-3">
-              <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="flex shrink-0 flex-col gap-2.5">
+              <div className="flex flex-col sm:flex-row gap-2">
                 {/* ========== ANIMATED SEARCH BAR ========== */}
                 <div className="relative flex-1">
                   <Search
@@ -1456,7 +1442,7 @@ const Card = () => {
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder=""
                     aria-label="Search products"
-                    className="search-input w-full rounded-xl pl-10 pr-9 py-2.5 text-sm outline-none transition relative z-10"
+                    className="search-input w-full rounded-xl pl-10 pr-9 py-2 sm:py-2.5 text-sm outline-none transition relative z-10"
                     style={{
                       background: SURFACE,
                       border: `1px solid ${BORDER}`,
@@ -1503,7 +1489,7 @@ const Card = () => {
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
                   aria-label="Sort products"
-                  className="search-input rounded-xl px-3.5 py-2.5 text-sm outline-none cursor-pointer sm:w-52"
+                  className="search-input rounded-xl px-3.5 py-2 sm:py-2.5 text-sm outline-none cursor-pointer sm:w-52"
                   style={{
                     background: SURFACE,
                     border: `1px solid ${BORDER}`,
@@ -1522,7 +1508,7 @@ const Card = () => {
                 <button
                   type="button"
                   onClick={() => setShowMobileFilter(true)}
-                  className="lg:hidden flex items-center gap-2 px-3.5 py-2 rounded-lg text-white font-semibold text-sm shadow-sm"
+                  className="lg:hidden flex items-center gap-2 px-3 py-1.5 rounded-lg text-white font-semibold text-sm shadow-sm"
                   style={{ background: STEEL }}
                 >
                   <SlidersHorizontal size={15} />
@@ -1579,11 +1565,11 @@ const Card = () => {
             {renderCompactSpotlight()}
 
             {/* ========== SCROLLABLE PRODUCTS (sirf cards scroll hote hain) ========== */}
-            <div className="relative h-[72vh] lg:h-auto lg:min-h-0 lg:flex-1">
+            <div className="relative h-[70vh] lg:h-auto lg:min-h-0 lg:flex-1">
               <div
                 ref={scrollRef}
                 onScroll={handleListScroll}
-                className="relative h-full overflow-y-auto products-scroll px-1.5 pt-2 pb-8"
+                className="relative h-full overflow-y-auto products-scroll px-1 pt-2 pb-8"
               >
                 {fetchError && products.length === 0 ? (
                   <div
@@ -1653,7 +1639,8 @@ const Card = () => {
                     key={resultKey}
                     ref={gridRef}
                     data-slot="product-grid"
-                    className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4"
+                    // mobile 2 | sm 3 | lg 4 | xl (1280+) 5 cards per row
+                    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3"
                   >
                     {visibleList.map((product, index) =>
                       renderProductCard(product, index, index === Math.min(activeIndex, visibleList.length - 1))
@@ -1687,7 +1674,7 @@ const Card = () => {
             {/* ========== FIXED BOTTOM BAR: Load more yahin rehta hai ========== */}
             {hasResults && (
               <div
-                className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl px-4 py-3"
+                className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5"
                 style={{ background: SURFACE, border: `1px solid ${BORDER}`, boxShadow: "0 10px 30px -18px rgba(23,48,62,0.35)" }}
               >
                 <div className="w-full sm:w-auto sm:min-w-[210px]">
@@ -1755,7 +1742,7 @@ const Card = () => {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6">
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6">
                 {renderFilterPanel("m")}
               </div>
 
@@ -1823,8 +1810,8 @@ const Card = () => {
           transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
         }
         .pcard:hover {
-          transform: translateY(-5px);
-          box-shadow: 0 22px 40px -16px rgba(23,48,62,0.35);
+          transform: translateY(-4px);
+          box-shadow: 0 18px 34px -16px rgba(23,48,62,0.35);
         }
         .pcard::before {
           content: "";
