@@ -7,6 +7,7 @@ import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
 import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
+import { DaytakeLandingPage } from "./ui/daytake-photo-landing"; // Daytake gallery (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
   ShoppingBag, Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
@@ -14,6 +15,9 @@ import {
 } from "lucide-react";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
+
+// Daytake section ke "Watch video" popup ki video. Apni product video ka URL yahan daalo.
+const GALLERY_FILM_URL = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4";
 
 const COLOR = {
   INK: "#15181C",
@@ -326,6 +330,32 @@ const Home = () => {
     [slideData]
   );
 
+  // Daytake gallery ko 13 images chahiye -> banners ki images cycle hoti hain
+  const galleryImages = useMemo(() => {
+    const srcs = slideData.map((s) => getImageUrl(s.image)).filter(Boolean);
+    const pool = srcs.length ? srcs : ["https://placehold.co/800x800?text=Pedwal"];
+    const map = {};
+    for (let i = 1; i <= 13; i++) {
+      map[`./assets/daytake-${String(i).padStart(2, "0")}.webp`] = pool[(i - 1) % pool.length];
+    }
+    return map;
+  }, [slideData]);
+
+  // Har photo ka title / description banners se aata hai
+  const galleryNotes = useMemo(
+    () =>
+      Array.from({ length: 13 }, (_, i) => {
+        const s = slideData[i % slideData.length];
+        return {
+          title: s?.title || "Pedwal Tool",
+          category: "Objects",
+          description: s?.specs || s?.tagline || "Pedwal industrial hand tool",
+          ...(i === 12 ? { size: [800, 1000] } : {}),
+        };
+      }),
+    [slideData]
+  );
+
   const current = slideData[active] || slideData[0];
   const currentImageUrl = getImageUrl(current?.image);
 
@@ -361,7 +391,8 @@ const Home = () => {
   );
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA] text-[#15181C] font-sans overflow-x-hidden">
+    // NOTE: overflow-x-clip (hidden nahi) taaki GSAP pin / sticky sahi chale
+    <div className="min-h-screen bg-[#F5F7FA] text-[#15181C] font-sans overflow-x-clip">
       {/* ========== FIRST TIME USER GUIDE ========== */}
       <OnboardingGuide />
 
@@ -372,13 +403,13 @@ const Home = () => {
 
       {/* ========== SCROLLABLE CONTENT BELOW FIXED NAVBAR ========== */}
       <div className="pt-16 sm:pt-20 pb-[76px] md:pb-0">
-        {/* ===== NEW: ANNOUNCEMENT BAR ===== */}
+        {/* ===== ANNOUNCEMENT BAR ===== */}
         <div className="flex items-center justify-center gap-4 sm:gap-8 px-3 py-2 text-[11px] sm:text-sm text-center" style={{ background: COLOR.SOFT }}>
           <span className="flex items-center gap-1.5"><Truck size={15} /> Free Delivery on orders above ₹1,999</span>
           <span className="hidden sm:inline">GST Input Tax Credit Available</span>
         </div>
 
-        {/* ===== NEW: CATEGORY LINKS (desktop) ===== */}
+        {/* ===== CATEGORY LINKS (desktop) ===== */}
         <nav className="hidden md:flex justify-center gap-8 py-2.5 bg-white border-b border-[#E6E8EB] text-sm font-medium">
           {navLinks.map((l, i) => (
             <button
@@ -532,7 +563,7 @@ const Home = () => {
           </section>
         </ScrollReveal>
 
-        {/* ===== NEW: TRUST STRIP ===== */}
+        {/* ===== TRUST STRIP ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -549,7 +580,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== NEW: CATEGORY CHIPS ===== */}
+        {/* ===== CATEGORY CHIPS ===== */}
         <ScrollReveal delay={60}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-5">
             <div className="flex gap-3 overflow-x-auto md:grid md:grid-cols-6 md:overflow-visible pb-1">
@@ -576,7 +607,15 @@ const Home = () => {
           </main>
         </ScrollReveal>
 
-        {/* ===== NEW: FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
+        {/* ===== NEW: DAYTAKE SCROLL GALLERY =====
+            ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai */}
+        <DaytakeLandingPage
+          images={galleryImages}
+          notes={galleryNotes}
+          film={GALLERY_FILM_URL}
+        />
+
+        {/* ===== FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
             <div className="text-center mb-4">
@@ -601,7 +640,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== NEW: BULK ORDER BANNER ===== */}
+        {/* ===== BULK ORDER BANNER ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="rounded-2xl p-6 sm:p-8 text-white flex flex-wrap items-center justify-between gap-4" style={{ background: `linear-gradient(120deg, ${COLOR.STEEL_DARK}, ${COLOR.STEEL})` }}>
@@ -616,7 +655,7 @@ const Home = () => {
           </div>
         </ScrollReveal>
 
-        {/* ===== NEW: STATS ROW ===== */}
+        {/* ===== STATS ROW ===== */}
         <ScrollReveal>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
