@@ -72,7 +72,9 @@ const AddProduct = () => {
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
   const [product, setProduct] = useState(INITIAL_PRODUCT_STATE);
-  const [priceList, setPriceList] = useState([{ quantity: "", price: "" }]);
+  const [priceList, setPriceList] = useState([
+    { quantity: "", price: "", transportCharge: "" },
+  ]);
 
   // --- USER SEARCH & SELECTION STATES ---
   const [allUsers, setAllUsers] = useState([]);
@@ -203,13 +205,18 @@ const AddProduct = () => {
   };
 
   const addPriceRow = () => {
-    setPriceList((prev) => [...prev, { quantity: "", price: "" }]);
+    setPriceList((prev) => [
+      ...prev,
+      { quantity: "", price: "", transportCharge: "" },
+    ]);
   };
 
   const removePriceRow = (index) => {
     setPriceList((prev) => {
       const updated = prev.filter((_, i) => i !== index);
-      return updated.length ? updated : [{ quantity: "", price: "" }];
+      return updated.length
+        ? updated
+        : [{ quantity: "", price: "", transportCharge: "" }];
     });
   };
 
@@ -238,8 +245,10 @@ const AddProduct = () => {
 
   const filteredUsers = searchLower
     ? allUsers.filter((u) => {
-        const nameMatch = u.name && String(u.name).toLowerCase().includes(searchLower);
-        const emailMatch = u.email && String(u.email).toLowerCase().includes(searchLower);
+        const nameMatch =
+          u.name && String(u.name).toLowerCase().includes(searchLower);
+        const emailMatch =
+          u.email && String(u.email).toLowerCase().includes(searchLower);
         const phoneMatch = getUserPhone(u).includes(searchLower);
         return nameMatch || emailMatch || phoneMatch;
       })
@@ -303,11 +312,17 @@ const AddProduct = () => {
       formData.append("gst", product.gst || 0);
       formData.append("hsnCode", (product.hsnCode || "").trim());
 
-      formData.append("minQtyForFreeDelivery", product.minQtyForFreeDelivery || 0);
-      formData.append("standardDeliveryCharge", product.standardDeliveryCharge || 0);
+      formData.append(
+        "minQtyForFreeDelivery",
+        product.minQtyForFreeDelivery || 0
+      );
+      formData.append(
+        "standardDeliveryCharge",
+        product.standardDeliveryCharge || 0
+      );
       formData.append("deliveryNote", product.deliveryNote);
       formData.append("paymentMethods", JSON.stringify(product.paymentMethods));
-      formData.append("pricing", JSON.stringify(validPricing));
+      formData.append("pricing", JSON.stringify(validPricing)); // includes transportCharge
 
       formData.append("discountPercent", product.discountPercent || 0);
       formData.append("discountNote", product.discountNote || "");
@@ -330,13 +345,19 @@ const AddProduct = () => {
       formData.append(
         "allowedUserIds",
         JSON.stringify(
-          product.discountTargetType === "selected" ? product.allowedUserIds : []
+          product.discountTargetType === "selected"
+            ? product.allowedUserIds
+            : []
         )
       );
 
-      const res = await axios.post(`${apiUrl}/api/products/add-product`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const res = await axios.post(
+        `${apiUrl}/api/products/add-product`,
+        formData,
+        {
+          headers: { "Content-Type": "multipart/form-data" },
+        }
+      );
 
       if (res.data.success) {
         alert("Product Added Successfully");
@@ -346,7 +367,7 @@ const AddProduct = () => {
         setSelectedImage("");
         setProduct(INITIAL_PRODUCT_STATE);
         setUserSearchTerm("");
-        setPriceList([{ quantity: "", price: "" }]);
+        setPriceList([{ quantity: "", price: "", transportCharge: "" }]);
         setTimeout(() => setSuccess(false), 3000);
       }
     } catch (err) {
@@ -366,7 +387,9 @@ const AddProduct = () => {
               <PackagePlus size={24} />
             </div>
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold">Add New Product</h1>
+              <h1 className="text-2xl sm:text-3xl font-extrabold">
+                Add New Product
+              </h1>
               <p className="text-white/80 text-sm sm:text-base mt-0.5">
                 Upload, manage and publish your products
               </p>
@@ -396,11 +419,16 @@ const AddProduct = () => {
               </div>
 
               <label className="flex flex-col items-center justify-center w-full h-32 sm:h-36 border-2 border-dashed border-gray-300 rounded-2xl cursor-pointer hover:border-indigo-400 hover:bg-indigo-50/50 transition group">
-                <Upload size={28} className="text-gray-400 group-hover:text-indigo-500 mb-2" />
+                <Upload
+                  size={28}
+                  className="text-gray-400 group-hover:text-indigo-500 mb-2"
+                />
                 <span className="text-sm text-gray-500 group-hover:text-indigo-600 font-medium">
                   Click to upload images
                 </span>
-                <span className="text-xs text-gray-400 mt-1">PNG, JPG up to 10 files</span>
+                <span className="text-xs text-gray-400 mt-1">
+                  PNG, JPG up to 10 files
+                </span>
                 <input
                   type="file"
                   multiple
@@ -460,7 +488,9 @@ const AddProduct = () => {
                           hidden
                           type="file"
                           accept="image/*"
-                          onChange={(e) => replaceImage(index, e.target.files[0])}
+                          onChange={(e) =>
+                            replaceImage(index, e.target.files[0])
+                          }
                         />
                       </label>
                     </div>
@@ -471,11 +501,21 @@ const AddProduct = () => {
 
             {/* BASIC INFO */}
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">Product Information</h2>
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">
+                Product Information
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 {[
-                  { name: "name", placeholder: "Product Name *", required: true },
-                  { name: "category", placeholder: "Category *", required: true },
+                  {
+                    name: "name",
+                    placeholder: "Product Name *",
+                    required: true,
+                  },
+                  {
+                    name: "category",
+                    placeholder: "Category *",
+                    required: true,
+                  },
                   { name: "brand", placeholder: "Brand" },
                   { name: "material", placeholder: "Material" },
                   { name: "stock", placeholder: "Stock", type: "number" },
@@ -503,8 +543,13 @@ const AddProduct = () => {
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                   </span>
                   <div>
-                    <h3 className="text-sm font-bold text-emerald-900">Mark as "NEW" Arrival</h3>
-                    <p className="text-xs text-emerald-700 mt-0.5">Displays an animated "NEW" badge on product cards to boost visibility</p>
+                    <h3 className="text-sm font-bold text-emerald-900">
+                      Mark as "NEW" Arrival
+                    </h3>
+                    <p className="text-xs text-emerald-700 mt-0.5">
+                      Displays an animated "NEW" badge on product cards to boost
+                      visibility
+                    </p>
                   </div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer">
@@ -524,7 +569,10 @@ const AddProduct = () => {
             <div className="bg-gradient-to-br from-rose-50 to-orange-50 p-4 rounded-2xl border border-rose-200/70 space-y-4">
               <h2 className="text-base sm:text-lg font-bold text-rose-900 flex items-center gap-2">
                 <Tag size={18} className="text-rose-600" />
-                Offer & Discount <span className="text-xs font-normal text-rose-600">(Optional)</span>
+                Offer & Discount{" "}
+                <span className="text-xs font-normal text-rose-600">
+                  (Optional)
+                </span>
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -616,13 +664,17 @@ const AddProduct = () => {
                         />
                       </div>
                       <p className="text-[11px] text-rose-700 mt-1.5">
-                        Selected users see the special discount above. Everyone else sees this one.
+                        Selected users see the special discount above. Everyone
+                        else sees this one.
                       </p>
                     </div>
 
                     {/* SEARCH */}
                     <div className="relative">
-                      <Search size={16} className="absolute left-3 top-3 text-gray-400" />
+                      <Search
+                        size={16}
+                        className="absolute left-3 top-3 text-gray-400"
+                      />
                       <input
                         type="text"
                         placeholder="Search user by Name, Email or Phone..."
@@ -642,7 +694,7 @@ const AddProduct = () => {
                       )}
                     </div>
 
-                    {/* LIST HEADER (fixed height so layout never jumps) */}
+                    {/* LIST HEADER */}
                     <div className="flex items-center justify-between h-6 text-[11px] text-gray-500">
                       <span>
                         {usersLoading
@@ -670,7 +722,7 @@ const AddProduct = () => {
                       </div>
                     </div>
 
-                    {/* USER LIST (fixed height + scroll) */}
+                    {/* USER LIST */}
                     <div
                       className="h-56 overflow-y-auto border border-gray-100 rounded-lg bg-white"
                       style={{ scrollbarGutter: "stable" }}
@@ -698,7 +750,8 @@ const AddProduct = () => {
                         </div>
                       ) : (
                         filteredUsers.map((user) => {
-                          const isSelected = product.allowedUserIds.includes(user._id);
+                          const isSelected =
+                            product.allowedUserIds.includes(user._id);
                           const displayName = user.name || "No Name";
                           const subText = [user.email, getUserPhone(user)]
                             .filter(Boolean)
@@ -736,7 +789,7 @@ const AddProduct = () => {
                       )}
                     </div>
 
-                    {/* SELECTED USERS (always rendered, fixed height) */}
+                    {/* SELECTED USERS */}
                     <div className="pt-1">
                       <p className="text-[11px] font-semibold text-gray-600 mb-1.5 flex items-center gap-1">
                         <UserCheck size={13} className="text-emerald-600" />
@@ -746,18 +799,23 @@ const AddProduct = () => {
                       <div className="h-16 overflow-y-auto rounded-lg border border-dashed border-gray-200 bg-gray-50/60 p-2">
                         {product.allowedUserIds.length === 0 ? (
                           <p className="text-[11px] text-gray-400">
-                            No users selected yet. Tick the checkbox next to a user above.
+                            No users selected yet. Tick the checkbox next to a
+                            user above.
                           </p>
                         ) : (
                           <div className="flex flex-wrap gap-1.5">
                             {product.allowedUserIds.map((id) => {
-                              const matchedUser = allUsers.find((u) => u._id === id);
+                              const matchedUser = allUsers.find(
+                                (u) => u._id === id
+                              );
                               return (
                                 <span
                                   key={id}
                                   className="inline-flex items-center gap-1 bg-rose-100 text-rose-800 text-[11px] px-2 py-0.5 rounded-full font-medium"
                                 >
-                                  {matchedUser?.name || matchedUser?.email || id}
+                                  {matchedUser?.name ||
+                                    matchedUser?.email ||
+                                    id}
                                   <button
                                     type="button"
                                     onClick={() => toggleUserSelection(id)}
@@ -780,7 +838,10 @@ const AddProduct = () => {
             {/* SIZE, WEIGHT & GST */}
             <div>
               <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3 flex items-center gap-2">
-                Size, Weight, HSN & Tax <span className="text-xs font-normal text-gray-500">(Optional)</span>
+                Size, Weight, HSN & Tax{" "}
+                <span className="text-xs font-normal text-gray-500">
+                  (Optional)
+                </span>
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div className="relative">
@@ -792,7 +853,10 @@ const AddProduct = () => {
                     placeholder="Size (e.g. 10 inch, XL)"
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 pl-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
                   />
-                  <Ruler size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <Ruler
+                    size={16}
+                    className="absolute left-3.5 top-3.5 text-gray-400"
+                  />
                 </div>
 
                 <div className="relative">
@@ -804,7 +868,10 @@ const AddProduct = () => {
                     placeholder="Weight (e.g. 500g, 1.5 kg)"
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 pl-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
                   />
-                  <Weight size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <Weight
+                    size={16}
+                    className="absolute left-3.5 top-3.5 text-gray-400"
+                  />
                 </div>
 
                 <div className="relative">
@@ -823,7 +890,10 @@ const AddProduct = () => {
                     placeholder="HSN Code (e.g. 8203)"
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 pl-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
                   />
-                  <Hash size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <Hash
+                    size={16}
+                    className="absolute left-3.5 top-3.5 text-gray-400"
+                  />
                 </div>
 
                 <div className="relative">
@@ -835,7 +905,10 @@ const AddProduct = () => {
                     placeholder="GST Rate (%) e.g. 18"
                     className="w-full border border-gray-200 rounded-xl px-4 py-3 pl-10 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition"
                   />
-                  <Percent size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
+                  <Percent
+                    size={16}
+                    className="absolute left-3.5 top-3.5 text-gray-400"
+                  />
                 </div>
               </div>
             </div>
@@ -890,14 +963,25 @@ const AddProduct = () => {
               </div>
 
               <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 p-3 rounded-xl text-xs text-amber-800">
-                <Info size={16} className="mt-0.5 shrink-0 text-amber-600" />
+                <Info
+                  size={16}
+                  className="mt-0.5 shrink-0 text-amber-600"
+                />
                 <div>
-                  <p className="font-semibold mb-0.5">Live Delivery Rule Summary:</p>
-                  <p>
-                    • Quantity <strong>{product.minQtyForFreeDelivery || 0}</strong> ya usse zyada par delivery <strong>FREE</strong> rahegi.
+                  <p className="font-semibold mb-0.5">
+                    Live Delivery Rule Summary:
                   </p>
                   <p>
-                    • Quantity <strong>{product.minQtyForFreeDelivery || 0}</strong> se kam hone par <strong>₹{product.standardDeliveryCharge || 0}</strong> delivery charge apply hoga.
+                    • Quantity{" "}
+                    <strong>{product.minQtyForFreeDelivery || 0}</strong> ya
+                    usse zyada par delivery <strong>FREE</strong> rahegi.
+                  </p>
+                  <p>
+                    • Quantity{" "}
+                    <strong>{product.minQtyForFreeDelivery || 0}</strong> se
+                    kam hone par{" "}
+                    <strong>₹{product.standardDeliveryCharge || 0}</strong>{" "}
+                    delivery charge apply hoga.
                   </p>
                 </div>
               </div>
@@ -940,7 +1024,9 @@ const AddProduct = () => {
 
             {/* VARIANT GROUP */}
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">Variant Group (Optional)</h2>
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">
+                Variant Group (Optional)
+              </h2>
               <input
                 type="text"
                 name="variantGroup"
@@ -951,10 +1037,12 @@ const AddProduct = () => {
               />
             </div>
 
-            {/* PRICING */}
+            {/* PRICING - Updated with Transport Charge */}
             <div>
               <div className="flex items-center justify-between mb-3">
-                <h2 className="text-base sm:text-lg font-bold text-gray-800">Quantity Wise Pricing</h2>
+                <h2 className="text-base sm:text-lg font-bold text-gray-800">
+                  Quantity Wise Pricing
+                </h2>
                 <button
                   type="button"
                   onClick={addPriceRow}
@@ -963,22 +1051,57 @@ const AddProduct = () => {
                   <Plus size={14} /> Add Row
                 </button>
               </div>
+
+              {/* Column Headers */}
+              <div className="grid grid-cols-12 gap-2 sm:gap-3 mb-2 px-1">
+                <div className="col-span-3 text-xs font-semibold text-gray-500">
+                  Quantity
+                </div>
+                <div className="col-span-3 text-xs font-semibold text-gray-500">
+                  Price (₹)
+                </div>
+                <div className="col-span-4 text-xs font-semibold text-gray-500">
+                  Transport Charge (₹)
+                </div>
+                <div className="col-span-2"></div>
+              </div>
+
               <div className="space-y-2.5">
                 {priceList.map((item, index) => (
-                  <div key={index} className="grid grid-cols-12 gap-2 sm:gap-3 items-center">
+                  <div
+                    key={index}
+                    className="grid grid-cols-12 gap-2 sm:gap-3 items-center"
+                  >
                     <input
                       type="number"
-                      placeholder="Quantity"
+                      placeholder="Qty"
                       value={item.quantity}
-                      onChange={(e) => handlePriceChange(index, "quantity", e.target.value)}
-                      className="col-span-5 border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
+                      onChange={(e) =>
+                        handlePriceChange(index, "quantity", e.target.value)
+                      }
+                      className="col-span-3 border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
                     />
                     <input
                       type="number"
                       placeholder="Price"
                       value={item.price}
-                      onChange={(e) => handlePriceChange(index, "price", e.target.value)}
-                      className="col-span-5 border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
+                      onChange={(e) =>
+                        handlePriceChange(index, "price", e.target.value)
+                      }
+                      className="col-span-3 border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Transport"
+                      value={item.transportCharge}
+                      onChange={(e) =>
+                        handlePriceChange(
+                          index,
+                          "transportCharge",
+                          e.target.value
+                        )
+                      }
+                      className="col-span-4 border border-gray-200 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500"
                     />
                     <button
                       type="button"
@@ -994,7 +1117,9 @@ const AddProduct = () => {
 
             {/* DESCRIPTION */}
             <div>
-              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">Description</h2>
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">
+                Description
+              </h2>
               <textarea
                 rows={5}
                 name="description"
