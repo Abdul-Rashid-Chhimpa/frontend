@@ -66,9 +66,6 @@ const featureHighlights = [
   { icon: ShieldCheck, title: "Quality Guaranteed", note: "Built for long life" },
 ];
 
-// ---- NEW layout data ----
-const navLinks = ["Pliers & Cutters", "Hand Tools", "Insulated Tools", "Wrenches", "Power Tools", "Bulk & GST Orders"];
-
 const categories = [
   { label: "Insulated Pliers", icon: ShieldCheck },
   { label: "Industrial Wrenches", icon: Wrench },
@@ -116,11 +113,6 @@ const getImageUrl = (img) => {
   if (img.startsWith("http") || img.startsWith("data:")) return img;
   if (img.startsWith("/uploads/")) return `${API_BASE}${img}`;
   return img;
-};
-
-const handleImgError = (e) => {
-  e.currentTarget.onerror = null;
-  e.currentTarget.src = "https://placehold.co/600x450?text=Image+Not+Found";
 };
 
 const findClickedProductCard = (target) => {
@@ -369,7 +361,7 @@ const Home = () => {
 
   return (
     // NOTE: overflow-x-clip (hidden nahi) taaki GSAP pin / sticky sahi chale
-    <div className="min-h-screen bg-[#F5F7FA] text-[#15181C] font-sans overflow-x-clip">
+    <div className="min-h-screen w-full bg-[#F5F7FA] text-[#15181C] font-sans overflow-x-clip">
       {/* ========== FIRST TIME USER GUIDE ========== */}
       <OnboardingGuide />
 
@@ -379,27 +371,8 @@ const Home = () => {
       </header>
 
       {/* ========== SCROLLABLE CONTENT BELOW FIXED NAVBAR ========== */}
-      <div className="pt-16 sm:pt-20 pb-[76px] md:pb-0">
-        {/* ===== ANNOUNCEMENT BAR ===== */}
-        <div className="flex items-center justify-center gap-4 sm:gap-8 px-3 py-2 text-[11px] sm:text-sm text-center" style={{ background: COLOR.SOFT }}>
-          <span className="flex items-center gap-1.5"><Truck size={15} /> Free Delivery on orders above ₹1,999</span>
-          <span className="hidden sm:inline">GST Input Tax Credit Available</span>
-        </div>
-
-        {/* ===== CATEGORY LINKS (desktop) ===== */}
-        <nav className="hidden md:flex justify-center gap-8 py-2.5 bg-white border-b border-[#E6E8EB] text-sm font-medium">
-          {navLinks.map((l, i) => (
-            <button
-              key={l}
-              type="button"
-              onClick={scrollToProducts}
-              className="hover:text-[#F26B1D] transition cursor-pointer px-1"
-              style={i === navLinks.length - 1 ? { background: COLOR.SOFT, borderRadius: 6, padding: "2px 10px" } : undefined}
-            >
-              {l}
-            </button>
-          ))}
-        </nav>
+      <div className="w-full pt-16 sm:pt-20 pb-[76px] md:pb-0">
+        {/* (Announcement bar + category links row REMOVED) */}
 
         {/* ========== RUNNING MARQUEE ========== */}
         <div className="w-full overflow-hidden py-3.5 sm:py-4 border-y shadow-inner relative z-10" style={{ background: COLOR.STEEL_DARK, borderColor: "rgba(255,255,255,0.1)" }}>
@@ -420,11 +393,13 @@ const Home = () => {
           </div>
         </div>
 
-        {/* ========== DAYTAKE SCROLL HERO (purane tilted hero ki jagah) ==========
+        {/* ========== DAYTAKE SCROLL HERO (FULL WIDTH) ==========
             ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai */}
         <section className="w-full" style={{ background: "#F5F7FA" }}>
-          <DaytakeLandingPage images={galleryImages} notes={galleryNotes} film={GALLERY_FILM_URL} />
-          <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-6">
+          <div className="full-bleed daytake-full">
+            <DaytakeLandingPage images={galleryImages} notes={galleryNotes} film={GALLERY_FILM_URL} />
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-6">
             <button
               type="button"
               onClick={handleExplore3DProduct}
@@ -510,14 +485,16 @@ const Home = () => {
           </main>
         </ScrollReveal>
 
-        {/* ===== FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
+        {/* ===== FROSTED FOLDER LOOKBOOK (catalogue) — FULL WIDTH ===== */}
         <ScrollReveal>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
-            <div className="text-center mb-4">
-              <h2 className="text-base sm:text-xl font-extrabold uppercase tracking-tight">Pedwal Catalogue</h2>
-              <p className="text-xs sm:text-sm text-[#6B7280] mt-1">Folder par click karke hamare tools ke prints dekhiye</p>
+          <section className="w-full" style={{ background: COLOR.HERO_PANEL }}>
+            <div className="text-center px-4 pt-8 pb-4">
+              <h2 className="text-base sm:text-xl font-extrabold uppercase tracking-tight text-white">Pedwal Catalogue</h2>
+              <p className="text-xs sm:text-sm mt-1" style={{ color: COLOR.HERO_TEXT_SOFT }}>
+                Folder par click karke hamare tools ke prints dekhiye
+              </p>
             </div>
-            <div className="rounded-2xl overflow-hidden border border-[#E6E8EB] shadow-sm">
+            <div className="full-bleed lookbook-full w-full">
               <FrostedFolderLookbook
                 sheets={lookbookSheets}
                 title="Pedwal Tools"
@@ -529,26 +506,13 @@ const Home = () => {
                 closeLabel="Close catalogue"
                 tint="#F26B1D"
                 background={COLOR.HERO_PANEL}
-                height="680px"
+                height="clamp(520px, 85vh, 760px)"
               />
             </div>
-          </div>
+          </section>
         </ScrollReveal>
 
-        {/* ===== BULK ORDER BANNER ===== */}
-        <ScrollReveal>
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="rounded-2xl p-6 sm:p-8 text-white flex flex-wrap items-center justify-between gap-4" style={{ background: `linear-gradient(120deg, ${COLOR.STEEL_DARK}, ${COLOR.STEEL})` }}>
-              <div>
-                <h3 className="text-xl sm:text-2xl font-extrabold">Buying for a workshop or business?</h3>
-                <p className="text-sm text-white/75 mt-1">Get bulk pricing, GST invoice and priority dispatch on large orders.</p>
-              </div>
-              <button type="button" onClick={() => navigate("/bulk-orders")} className="px-6 py-3 rounded-lg font-bold text-sm uppercase text-white hover:brightness-110 transition cursor-pointer" style={{ background: COLOR.AMBER }}>
-                Request Bulk Quote
-              </button>
-            </div>
-          </div>
-        </ScrollReveal>
+        {/* (Bulk order banner REMOVED) */}
 
         {/* ===== STATS ROW ===== */}
         <ScrollReveal>
@@ -678,6 +642,13 @@ const Home = () => {
 
         @keyframes cartBadgePop { 0% { transform: scale(0.6); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
         .cart-count-pop { animation: cartBadgePop 0.3s ease-out; }
+
+        /* ===== FULL-WIDTH FIX (Daytake hero + Catalogue) ===== */
+        .full-bleed { width: 100%; max-width: none; margin: 0; padding: 0; }
+        .full-bleed > * { width: 100% !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
+        .full-bleed img, .full-bleed video, .full-bleed canvas { max-width: 100%; }
+        .daytake-full { overflow-x: clip; }
+        .lookbook-full { overflow: hidden; }
 
         @media (max-width: 767px) {
           .hide-mobile-nav-cart a[href*="cart"],
