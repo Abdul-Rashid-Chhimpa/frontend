@@ -7,7 +7,7 @@ import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
 import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
-import { DaytakeLandingPage } from "./ui/daytake-photo-landing"; // Daytake gallery (21st.dev)
+import { DaytakeLandingPage } from "./daytake-photo-landing"; // Daytake gallery (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
   ShoppingBag, Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
