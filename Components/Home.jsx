@@ -5,15 +5,13 @@ import ProductCard from "./Card";
 import Nav from "./Nav"; // Logo, login, cart etc. aapke Nav se hi aate hain (unchanged)
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
-import TiltedGridHero from "./TiltedGridHero"; // curved image row (21st.dev)
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
-import { DaytakeLandingPage } from "./DaytakeLandingPage"; // Daytake gallery (21st.dev)
+import { DaytakeLandingPage } from "./ui/daytake-photo-landing"; // Daytake gallery (21st.dev)
 import {
-  ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, ArrowRight, Sparkles,
-  ShoppingBag, Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
+  ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, Sparkles,
+  Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
   Home as HomeIcon, Search, ShoppingCart, ClipboardList, UserRound,
 } from "lucide-react";
-
 
 const API_BASE = "https://backend-3-axez.onrender.com";
 
@@ -178,8 +176,6 @@ const ScrollReveal = ({ children, className = "", delay = 0 }) => {
 const Home = () => {
   const navigate = useNavigate();
   const [slideData, setSlideData] = useState(defaultSlideData);
-  const [active, setActive] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [companyModalOpen, setCompanyModalOpen] = useState(false);
   const [activeBottomTab, setActiveBottomTab] = useState("home");
 
@@ -290,7 +286,6 @@ const Home = () => {
         const list = Array.isArray(data) ? data : data?.banners;
         if (Array.isArray(list) && list.length > 0) {
           setSlideData(list);
-          setActive(0);
         }
       } catch (error) {
         console.log("Using default showcase banners:", error.message);
@@ -300,23 +295,11 @@ const Home = () => {
   }, []);
 
   useEffect(() => {
-    if (slideData.length <= 1 || paused) return;
-    const timer = setInterval(() => setActive((prev) => (prev + 1) % slideData.length), 4800);
-    return () => clearInterval(timer);
-  }, [slideData.length, paused]);
-
-  useEffect(() => {
     if (!companyModalOpen) return;
     const onKeyDown = (e) => e.key === "Escape" && setCompanyModalOpen(false);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [companyModalOpen]);
-
-  // Curved row ki images = banners ki images (memo, taaki preload baar-baar na ho)
-  const heroImages = useMemo(
-    () => slideData.map((s) => ({ src: getImageUrl(s.image), alt: s.title || "" })),
-    [slideData]
-  );
 
   // Folder ke andar ke 4 prints (banners ki pehli 4 images)
   const lookbookSheets = useMemo(
@@ -357,14 +340,7 @@ const Home = () => {
     [slideData]
   );
 
-  const current = slideData[active] || slideData[0];
-  const currentImageUrl = getImageUrl(current?.image);
-
-  const handleBuyNow = () => {
-    if (current?.productId) navigate(`/product/${current.productId}`);
-    else if (current?._id && current._id.length > 10) navigate(`/product/${current._id}`);
-    else scrollToProducts();
-  };
+  const current = slideData[0];
 
   const handleExplore3DProduct = () =>
     navigate(current?.productId ? `/product-3d-showcase/${current.productId}` : "/product-3d-showcase");
@@ -444,102 +420,28 @@ const Home = () => {
           </div>
         </div>
 
-        {/* ========== HERO SHOWCASE (curved tilted image row) ========== */}
-        <section
-          className="relative w-full overflow-hidden"
-          style={{ background: COLOR.HERO_BG }}
-          onMouseEnter={() => setPaused(true)}
-          onMouseLeave={() => setPaused(false)}
-        >
-          <TiltedGridHero
-            images={heroImages}
-            speed={5}
-            tileHeight={26}
-            gap={8}
-            axis={55}
-            curve={75}
-            fade={12}
-            className="h-[780px] sm:h-[680px] w-full"
-          >
-            <div className="relative z-10 flex h-full flex-col items-center justify-between px-5 pt-8 sm:pt-10 pb-6 text-center">
-              {/* TOP: tagline + title + specs */}
-              <div className="flex flex-col items-center gap-3 max-w-3xl">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/70">
-                  <span className="w-2 h-2 rounded-full animate-pulse" style={{ background: COLOR.AMBER }} />
-                  <span className="text-xs font-semibold tracking-wide text-white">{current?.tagline || "Premium Series"}</span>
-                </div>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.1] text-white uppercase">
-                  {current?.title || "Featured Tool"}
-                </h1>
-                <p className="text-sm sm:text-base max-w-md" style={{ color: COLOR.HERO_TEXT_SOFT }}>
-                  {current?.specs || "High quality industrial tools built for professionals"}
-                </p>
-              </div>
-
-              {/* BOTTOM: pills + buttons */}
-              <div className="flex flex-col items-center gap-4 pointer-events-auto">
-                <div className="flex flex-wrap justify-center gap-2.5">
-                  {[
-                    { icon: Wrench, label: "Drop Forged" },
-                    { icon: Zap, label: "Hardened Edge" },
-                    { icon: ShieldCheck, label: "Quality Assured" },
-                  ].map(({ icon: Icon, label }) => (
-                    <div key={label} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold text-white" style={{ background: "rgba(255,255,255,0.1)", borderColor: "rgba(255,255,255,0.25)" }}>
-                      <Icon size={13} style={{ color: COLOR.AMBER }} />
-                      {label}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto">
-                  <button
-                    type="button"
-                    onClick={handleBuyNow}
-                    className="group px-7 py-3.5 rounded-xl font-bold text-sm shadow-lg flex items-center justify-center gap-2.5 transition-all duration-300 hover:-translate-y-1 hover:brightness-110 active:scale-[0.98] cursor-pointer text-white uppercase"
-                    style={{ background: `linear-gradient(135deg, ${COLOR.AMBER} 0%, ${COLOR.AMBER_DARK} 100%)` }}
-                  >
-                    <ShoppingBag size={18} className="group-hover:scale-110 transition-transform" />
-                    <span>Buy Now</span>
-                    <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleExplore3DProduct}
-                    className="px-5 py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 cursor-pointer bg-white text-[#15181C]"
-                  >
-                    <Rotate3d size={17} style={{ color: COLOR.AMBER }} />
-                    <span>Explore Product</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setCompanyModalOpen(true)}
-                    className="px-5 py-3.5 rounded-xl font-bold text-sm border flex items-center justify-center gap-2 transition-all duration-300 hover:-translate-y-1 hover:bg-white/10 cursor-pointer text-white"
-                    style={{ borderColor: "rgba(255,255,255,0.45)" }}
-                  >
-                    <Building2 size={17} style={{ color: COLOR.AMBER }} />
-                    <span>Company Details</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </TiltedGridHero>
-
-          {/* Thumbnail bar: click karne par title/specs badal jaate hain */}
-          <div className="flex items-center justify-center gap-2.5 px-4 sm:px-6 py-3 overflow-x-auto border-t" style={{ background: COLOR.HERO_PANEL, borderColor: COLOR.HERO_LINE }}>
-            {slideData.map((item, idx) => (
-              <button
-                key={item._id || item.id || idx}
-                type="button"
-                onClick={() => setActive(idx)}
-                aria-label={`Show slide ${idx + 1}`}
-                className={`relative rounded-xl overflow-hidden transition-all duration-300 border-2 shrink-0 bg-white ${active === idx ? "shadow-md scale-105" : "opacity-60 hover:opacity-100"}`}
-                style={{ borderColor: active === idx ? COLOR.AMBER : "rgba(255,255,255,0.3)", width: "52px", height: "52px" }}
-              >
-                <img src={getImageUrl(item.image)} alt={item.title} onError={handleImgError} className="w-full h-full object-contain" />
-              </button>
-            ))}
+        {/* ========== DAYTAKE SCROLL HERO (purane tilted hero ki jagah) ==========
+            ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai */}
+        <section className="w-full" style={{ background: "#F5F7FA" }}>
+          <DaytakeLandingPage images={galleryImages} notes={galleryNotes} film={GALLERY_FILM_URL} />
+          <div className="flex flex-wrap items-center justify-center gap-3 px-4 pb-6">
+            <button
+              type="button"
+              onClick={handleExplore3DProduct}
+              className="px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer bg-white border border-[#E6E8EB] text-[#15181C] shadow-sm"
+            >
+              <Rotate3d size={17} style={{ color: COLOR.AMBER }} />
+              <span>Explore 3D Product</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompanyModalOpen(true)}
+              className="px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer text-white"
+              style={{ background: COLOR.STEEL_DARK }}
+            >
+              <Building2 size={17} style={{ color: COLOR.AMBER }} />
+              <span>Company Details</span>
+            </button>
           </div>
         </section>
 
@@ -607,14 +509,6 @@ const Home = () => {
             <ProductCard />
           </main>
         </ScrollReveal>
-
-        {/* ===== NEW: DAYTAKE SCROLL GALLERY =====
-            ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai */}
-        <DaytakeLandingPage
-          images={galleryImages}
-          notes={galleryNotes}
-          film={GALLERY_FILM_URL}
-        />
 
         {/* ===== FROSTED FOLDER LOOKBOOK (catalogue) ===== */}
         <ScrollReveal>
