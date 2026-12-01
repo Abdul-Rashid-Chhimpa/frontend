@@ -6,7 +6,7 @@ import Nav from "./Nav"; // Logo, login, cart etc. aapke Nav se hi aate hain (un
 import Footer from "./Footer";
 import OnboardingGuide from "./OnboardingGuide";
 import FrostedFolderLookbook from "./FrostedFolderLookbook"; // folder lookbook (21st.dev)
-import { DaytakeLandingPage } from "./ui/daytake-photo-landing"; // Daytake gallery (21st.dev)
+import { DaytakeLandingPage } from "./DaytakeLandingPage"; // Daytake gallery (21st.dev)
 import {
   ShieldCheck, Zap, Award, Wrench, Hammer, Cog, Package, Sparkles,
   Rotate3d, Building2, CheckCircle2, X, Truck, BadgeCheck, RotateCcw,
