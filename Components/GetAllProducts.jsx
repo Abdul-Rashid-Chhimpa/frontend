@@ -187,7 +187,10 @@ const GetAllProducts = () => {
   const addPriceRow = () => {
     setEditProduct((prev) => ({
       ...prev,
-      pricing: [...(prev.pricing || []), { quantity: "", price: "" }],
+      pricing: [
+        ...(prev.pricing || []),
+        { quantity: "", price: "", transportCharge: "" },
+      ],
     }));
   };
 
@@ -222,8 +225,10 @@ const GetAllProducts = () => {
 
   const filteredUsers = searchLower
     ? allUsers.filter((u) => {
-        const nameMatch = u.name && String(u.name).toLowerCase().includes(searchLower);
-        const emailMatch = u.email && String(u.email).toLowerCase().includes(searchLower);
+        const nameMatch =
+          u.name && String(u.name).toLowerCase().includes(searchLower);
+        const emailMatch =
+          u.email && String(u.email).toLowerCase().includes(searchLower);
         const phoneMatch = getUserPhone(u).includes(searchLower);
         return nameMatch || emailMatch || phoneMatch;
       })
@@ -247,7 +252,11 @@ const GetAllProducts = () => {
       const updatedImages = [...(prev.images || [])];
       const removedImage = updatedImages.splice(index, 1)[0];
 
-      if (removedImage && typeof removedImage === "string" && removedImage.startsWith("blob:")) {
+      if (
+        removedImage &&
+        typeof removedImage === "string" &&
+        removedImage.startsWith("blob:")
+      ) {
         URL.revokeObjectURL(removedImage);
       }
 
@@ -280,7 +289,11 @@ const GetAllProducts = () => {
     setEditProduct((prev) => {
       const updatedImages = [...(prev.images || [])];
 
-      if (updatedImages[index] && typeof updatedImages[index] === "string" && updatedImages[index].startsWith("blob:")) {
+      if (
+        updatedImages[index] &&
+        typeof updatedImages[index] === "string" &&
+        updatedImages[index].startsWith("blob:")
+      ) {
         URL.revokeObjectURL(updatedImages[index]);
       }
 
@@ -319,13 +332,20 @@ const GetAllProducts = () => {
       isNewProduct: product.isNewProduct || false,
       discountPercent: product.discountPercent || "",
       discountNote: product.discountNote || "",
-      discountTargetType: product.discountTargetType === "selected" ? "selected" : "all",
+      discountTargetType:
+        product.discountTargetType === "selected" ? "selected" : "all",
       allowedUserIds: normalizeAllowedIds(product.allowedUserIds),
       otherUsersDiscountPercent: product.otherUsersDiscountPercent || "",
       otherUsersDiscountNote: product.otherUsersDiscountNote || "",
       deliveryCharge: deliveryCharge ?? "",
       deliveryTime: deliveryTime ?? "",
       paymentMethods: paymentMethods,
+      // Ensure every pricing row has transportCharge
+      pricing: (product.pricing || []).map((p) => ({
+        quantity: p.quantity ?? "",
+        price: p.price ?? "",
+        transportCharge: p.transportCharge ?? "",
+      })),
       newImages: [],
     });
   };
@@ -348,6 +368,7 @@ const GetAllProducts = () => {
     const formattedPricing = editProduct.pricing.map((p) => ({
       quantity: Number(p.quantity) || 1,
       price: Number(p.price) || 0,
+      transportCharge: Number(p.transportCharge) || 0,
     }));
 
     try {
@@ -367,14 +388,19 @@ const GetAllProducts = () => {
       formData.append("description", editProduct.description || "");
       formData.append("pricing", JSON.stringify(formattedPricing));
 
-      // Offer & New Arrival fields — names now match what the API actually
-      // returns (isNewProduct / discountPercent / discountNote).
+      // Offer & New Arrival fields
       formData.append("isNewProduct", Boolean(editProduct.isNewProduct));
-      formData.append("discountPercent", Number(editProduct.discountPercent) || 0);
+      formData.append(
+        "discountPercent",
+        Number(editProduct.discountPercent) || 0
+      );
       formData.append("discountNote", editProduct.discountNote || "");
 
-      // --- USER TARGETING FIELDS (same names as Add Product) ---
-      formData.append("discountTargetType", editProduct.discountTargetType || "all");
+      // --- USER TARGETING FIELDS ---
+      formData.append(
+        "discountTargetType",
+        editProduct.discountTargetType || "all"
+      );
       formData.append(
         "otherUsersDiscountPercent",
         editProduct.discountTargetType === "selected"
@@ -401,7 +427,10 @@ const GetAllProducts = () => {
         time: editProduct.deliveryTime || "",
       };
       formData.append("delivery", JSON.stringify(deliveryPayload));
-      formData.append("deliveryCharge", Number(editProduct.deliveryCharge) || 0);
+      formData.append(
+        "deliveryCharge",
+        Number(editProduct.deliveryCharge) || 0
+      );
       formData.append("deliveryTime", editProduct.deliveryTime || "");
 
       const paymentMethodsArr = editProduct.paymentMethods || [];
@@ -441,27 +470,61 @@ const GetAllProducts = () => {
   // ================= LOADING SKELETON =================
   if (loading) {
     return (
-      <div className="min-h-screen py-6 sm:py-8 px-3 sm:px-6" style={{ background: BG }}>
+      <div
+        className="min-h-screen py-6 sm:py-8 px-3 sm:px-6"
+        style={{ background: BG }}
+      >
         <div className="max-w-7xl mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
             <div>
-              <div className="h-7 sm:h-9 w-40 rounded-lg shimmer" style={{ background: BORDER }} />
-              <div className="h-3.5 w-32 rounded-md shimmer mt-2.5" style={{ background: BORDER }} />
+              <div
+                className="h-7 sm:h-9 w-40 rounded-lg shimmer"
+                style={{ background: BORDER }}
+              />
+              <div
+                className="h-3.5 w-32 rounded-md shimmer mt-2.5"
+                style={{ background: BORDER }}
+              />
             </div>
-            <div className="h-10 w-28 rounded-xl shimmer" style={{ background: BORDER }} />
+            <div
+              className="h-10 w-28 rounded-xl shimmer"
+              style={{ background: BORDER }}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="rounded-2xl overflow-hidden border" style={{ background: SURFACE, borderColor: BORDER }}>
-                <div className="h-48 sm:h-52 shimmer" style={{ background: "#F1F2EF" }} />
+              <div
+                key={i}
+                className="rounded-2xl overflow-hidden border"
+                style={{ background: SURFACE, borderColor: BORDER }}
+              >
+                <div
+                  className="h-48 sm:h-52 shimmer"
+                  style={{ background: "#F1F2EF" }}
+                />
                 <div className="p-4 sm:p-5">
-                  <div className="h-4 w-3/4 rounded-md shimmer" style={{ background: BORDER }} />
-                  <div className="h-3 w-1/2 rounded-md shimmer mt-3" style={{ background: BORDER }} />
-                  <div className="h-16 rounded-xl shimmer mt-4" style={{ background: BG }} />
+                  <div
+                    className="h-4 w-3/4 rounded-md shimmer"
+                    style={{ background: BORDER }}
+                  />
+                  <div
+                    className="h-3 w-1/2 rounded-md shimmer mt-3"
+                    style={{ background: BORDER }}
+                  />
+                  <div
+                    className="h-16 rounded-xl shimmer mt-4"
+                    style={{ background: BG }}
+                  />
                   <div className="grid grid-cols-2 gap-2.5 mt-4">
-                    <div className="h-10 rounded-xl shimmer" style={{ background: BORDER }} />
-                    <div className="h-10 rounded-xl shimmer" style={{ background: BORDER }} />
+                    <div
+                      className="h-10 rounded-xl shimmer"
+                      style={{ background: BORDER }}
+                    />
+                    <div
+                      className="h-10 rounded-xl shimmer"
+                      style={{ background: BORDER }}
+                    />
                   </div>
                 </div>
               </div>
@@ -473,11 +536,17 @@ const GetAllProducts = () => {
   }
 
   return (
-    <div className="min-h-screen py-6 sm:py-8 px-3 sm:px-6" style={{ background: BG }}>
+    <div
+      className="min-h-screen py-6 sm:py-8 px-3 sm:px-6"
+      style={{ background: BG }}
+    >
       <div className="max-w-7xl mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight" style={{ color: INK }}>
+            <h1
+              className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight"
+              style={{ color: INK }}
+            >
               All products
             </h1>
             <p className="mt-1 text-sm sm:text-base" style={{ color: MUTED }}>
@@ -495,12 +564,22 @@ const GetAllProducts = () => {
         </div>
 
         {products.length === 0 ? (
-          <div className="rounded-2xl border p-12 text-center" style={{ background: SURFACE, borderColor: BORDER }}>
-            <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5" style={{ background: BG }}>
+          <div
+            className="rounded-2xl border p-12 text-center"
+            style={{ background: SURFACE, borderColor: BORDER }}
+          >
+            <div
+              className="w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-5"
+              style={{ background: BG }}
+            >
               <Boxes size={36} style={{ color: STEEL }} />
             </div>
-            <h2 className="text-2xl font-bold" style={{ color: INK }}>No products found</h2>
-            <p className="mt-2" style={{ color: MUTED }}>Add products to see them here.</p>
+            <h2 className="text-2xl font-bold" style={{ color: INK }}>
+              No products found
+            </h2>
+            <p className="mt-2" style={{ color: MUTED }}>
+              Add products to see them here.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 sm:gap-6">
@@ -508,17 +587,23 @@ const GetAllProducts = () => {
               const expanded = expandedDesc[product._id];
               const lowestPrice =
                 product.pricing?.length > 0
-                  ? Math.min(...product.pricing.map((p) => Number(p.price) || 0))
+                  ? Math.min(
+                      ...product.pricing.map((p) => Number(p.price) || 0)
+                    )
                   : 0;
 
-              const deliveryCharge = product.deliveryCharge ?? product.delivery?.charge;
-              const deliveryTime = product.deliveryTime || product.delivery?.time;
-              const paymentMethods = product.paymentMethods || product.payment || [];
+              const deliveryCharge =
+                product.deliveryCharge ?? product.delivery?.charge;
+              const deliveryTime =
+                product.deliveryTime || product.delivery?.time;
+              const paymentMethods =
+                product.paymentMethods || product.payment || [];
 
               const isTargeted = product.discountTargetType === "selected";
               const targetedIds = normalizeAllowedIds(product.allowedUserIds);
               const targetedCount = targetedIds.length;
-              const otherPercent = Number(product.otherUsersDiscountPercent) || 0;
+              const otherPercent =
+                Number(product.otherUsersDiscountPercent) || 0;
 
               return (
                 <div
@@ -526,17 +611,23 @@ const GetAllProducts = () => {
                   className="rounded-2xl overflow-hidden border transition-all duration-200 hover:-translate-y-1 flex flex-col"
                   style={{ background: SURFACE, borderColor: BORDER }}
                 >
-                  <div className="relative h-48 sm:h-52" style={{ background: "#F1F2EF" }}>
+                  <div
+                    className="relative h-48 sm:h-52"
+                    style={{ background: "#F1F2EF" }}
+                  >
                     <img
-                      src={product.images?.[0] || "https://via.placeholder.com/500x400?text=No+Image"}
+                      src={
+                        product.images?.[0] ||
+                        "https://via.placeholder.com/500x400?text=No+Image"
+                      }
                       alt={product.name}
                       className="w-full h-full object-contain p-4"
                       onError={(e) => {
-                        e.target.src = "https://via.placeholder.com/500x400?text=No+Image";
+                        e.target.src =
+                          "https://via.placeholder.com/500x400?text=No+Image";
                       }}
                     />
 
-                    {/* New Arrival Badge — reads isNewProduct, matching the API */}
                     {product.isNewProduct && (
                       <span className="absolute top-3 left-3 bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md shadow-sm">
                         NEW
@@ -545,7 +636,11 @@ const GetAllProducts = () => {
 
                     <span
                       className="absolute top-3 right-3 text-xs font-semibold px-2.5 py-1 rounded-full border"
-                      style={{ background: SURFACE, borderColor: BORDER, color: INK }}
+                      style={{
+                        background: SURFACE,
+                        borderColor: BORDER,
+                        color: INK,
+                      }}
                     >
                       Stock: {product.stock ?? 0}
                     </span>
@@ -566,12 +661,14 @@ const GetAllProducts = () => {
                   )}
 
                   <div className="p-4 sm:p-5 flex-1 flex flex-col">
-                    <h2 className="font-bold text-lg line-clamp-2" style={{ color: INK }}>
+                    <h2
+                      className="font-bold text-lg line-clamp-2"
+                      style={{ color: INK }}
+                    >
                       {product.name}
                     </h2>
 
                     <div className="flex flex-wrap gap-2 mt-2.5">
-                      {/* discountNote, not offerTag */}
                       {product.discountNote && (
                         <span className="inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200">
                           {product.discountNote}
@@ -580,13 +677,18 @@ const GetAllProducts = () => {
                       {isTargeted && (
                         <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
                           <Users size={11} />
-                          Special: {targetedCount} user{targetedCount !== 1 ? "s" : ""}
+                          Special: {targetedCount} user
+                          {targetedCount !== 1 ? "s" : ""}
                         </span>
                       )}
                       {product.category && (
                         <span
                           className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border"
-                          style={{ background: BG, borderColor: BORDER, color: INK }}
+                          style={{
+                            background: BG,
+                            borderColor: BORDER,
+                            color: INK,
+                          }}
                         >
                           <Tag size={11} style={{ color: STEEL }} />
                           {product.category}
@@ -595,7 +697,11 @@ const GetAllProducts = () => {
                       {product.brand && (
                         <span
                           className="inline-flex items-center text-xs font-medium px-2.5 py-1 rounded-lg border"
-                          style={{ background: BG, borderColor: BORDER, color: INK }}
+                          style={{
+                            background: BG,
+                            borderColor: BORDER,
+                            color: INK,
+                          }}
                         >
                           {product.brand}
                         </span>
@@ -603,7 +709,11 @@ const GetAllProducts = () => {
                       {product.variantGroup && (
                         <span
                           className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg border"
-                          style={{ background: BG, borderColor: BORDER, color: INK }}
+                          style={{
+                            background: BG,
+                            borderColor: BORDER,
+                            color: INK,
+                          }}
                         >
                           <Layers size={11} style={{ color: STEEL }} />
                           {product.variantGroup}
@@ -615,7 +725,10 @@ const GetAllProducts = () => {
                       <div className="mt-3 p-2.5 rounded-xl border border-amber-200 bg-amber-50/60 text-xs space-y-1.5">
                         <p className="font-semibold text-amber-800 flex items-center gap-1">
                           <UserCheck size={13} />
-                          Special discount: {Number(product.discountPercent) || 0}% for {targetedCount} user{targetedCount !== 1 ? "s" : ""}
+                          Special discount:{" "}
+                          {Number(product.discountPercent) || 0}% for{" "}
+                          {targetedCount} user
+                          {targetedCount !== 1 ? "s" : ""}
                         </p>
 
                         <div className="flex flex-wrap gap-1">
@@ -637,43 +750,65 @@ const GetAllProducts = () => {
                         <p className="text-amber-900">
                           <span className="font-semibold">Other users see: </span>
                           {otherPercent > 0
-                            ? `${otherPercent}% OFF${product.otherUsersDiscountNote ? ` (${product.otherUsersDiscountNote})` : ""}`
+                            ? `${otherPercent}% OFF${
+                                product.otherUsersDiscountNote
+                                  ? ` (${product.otherUsersDiscountNote})`
+                                  : ""
+                              }`
                             : "No discount"}
                         </p>
                       </div>
                     )}
 
-                    <div className="mt-3 text-sm space-y-0.5" style={{ color: MUTED }}>
+                    <div
+                      className="mt-3 text-sm space-y-0.5"
+                      style={{ color: MUTED }}
+                    >
                       <p>
-                        <span className="font-medium" style={{ color: INK }}>Material:</span>{" "}
+                        <span className="font-medium" style={{ color: INK }}>
+                          Material:
+                        </span>{" "}
                         {product.material || "—"}
                       </p>
                       {(product.size || product.weight) && (
                         <p className="text-xs">
                           {product.size && <span>Size: {product.size} </span>}
-                          {product.weight && <span>| Weight: {product.weight}</span>}
+                          {product.weight && (
+                            <span>| Weight: {product.weight}</span>
+                          )}
                         </p>
                       )}
                       {product.gst !== undefined && product.gst !== null && (
-                        <p className="text-xs font-medium" style={{ color: STEEL }}>
+                        <p
+                          className="text-xs font-medium"
+                          style={{ color: STEEL }}
+                        >
                           GST: {product.gst}%
                         </p>
                       )}
-                      <p className="text-xs font-medium" style={{ color: STEEL }}>
+                      <p
+                        className="text-xs font-medium"
+                        style={{ color: STEEL }}
+                      >
                         HSN Code:{" "}
                         {product.hsnCode ? (
                           product.hsnCode
                         ) : (
-                          <span className="italic font-normal" style={{ color: MUTED }}>
+                          <span
+                            className="italic font-normal"
+                            style={{ color: MUTED }}
+                          >
                             not set
                           </span>
                         )}
                       </p>
                       <div className="flex items-center gap-2 mt-1">
-                        <p className="font-bold text-base" style={{ color: "#1D7A43" }}>
+                        <p
+                          className="font-bold text-base"
+                          style={{ color: "#1D7A43" }}
+                        >
                           From ₹{lowestPrice.toLocaleString()}
                         </p>
-                        {/* discountPercent, not discountPercentage */}
                         {Number(product.discountPercent) > 0 && (
                           <span className="text-xs font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded">
                             {product.discountPercent}% OFF
@@ -683,56 +818,136 @@ const GetAllProducts = () => {
                     </div>
 
                     {/* Delivery & Payment Details */}
-                    <div className="mt-3 pt-3 border-t text-xs space-y-2 p-2.5 rounded-xl" style={{ borderColor: BORDER, background: BG }}>
-                      <div className="flex items-start gap-1.5" style={{ color: INK }}>
-                        <Truck size={15} style={{ color: STEEL }} className="flex-shrink-0 mt-0.5" />
+                    <div
+                      className="mt-3 pt-3 border-t text-xs space-y-2 p-2.5 rounded-xl"
+                      style={{ borderColor: BORDER, background: BG }}
+                    >
+                      <div
+                        className="flex items-start gap-1.5"
+                        style={{ color: INK }}
+                      >
+                        <Truck
+                          size={15}
+                          style={{ color: STEEL }}
+                          className="flex-shrink-0 mt-0.5"
+                        />
                         <div>
                           <span className="font-semibold">Delivery: </span>
                           {deliveryCharge === 0 || deliveryCharge === "0" ? (
-                            <span className="font-bold" style={{ color: "#1D7A43" }}>Free delivery</span>
+                            <span
+                              className="font-bold"
+                              style={{ color: "#1D7A43" }}
+                            >
+                              Free delivery
+                            </span>
                           ) : deliveryCharge ? (
-                            <span className="font-medium">₹{deliveryCharge} charge</span>
+                            <span className="font-medium">
+                              ₹{deliveryCharge} charge
+                            </span>
                           ) : (
-                            <span className="italic" style={{ color: MUTED }}>Not specified</span>
+                            <span className="italic" style={{ color: MUTED }}>
+                              Not specified
+                            </span>
                           )}
                           {deliveryTime && (
-                            <span style={{ color: MUTED }}> ({deliveryTime})</span>
+                            <span style={{ color: MUTED }}>
+                              {" "}
+                              ({deliveryTime})
+                            </span>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-start gap-1.5" style={{ color: INK }}>
-                        <CreditCard size={15} style={{ color: STEEL }} className="flex-shrink-0 mt-0.5" />
+                      <div
+                        className="flex items-start gap-1.5"
+                        style={{ color: INK }}
+                      >
+                        <CreditCard
+                          size={15}
+                          style={{ color: STEEL }}
+                          className="flex-shrink-0 mt-0.5"
+                        />
                         <div>
                           <span className="font-semibold">Payment: </span>
                           {paymentMethods.length > 0 ? (
-                            <span className="font-medium">{paymentMethods.join(", ")}</span>
+                            <span className="font-medium">
+                              {paymentMethods.join(", ")}
+                            </span>
                           ) : (
-                            <span className="italic font-medium" style={{ color: "#B4691F" }}>No methods specified</span>
+                            <span
+                              className="italic font-medium"
+                              style={{ color: "#B4691F" }}
+                            >
+                              No methods specified
+                            </span>
                           )}
                         </div>
                       </div>
                     </div>
 
+                    {/* Quantity Pricing Table - Now includes Transport Charge */}
                     {product.pricing?.length > 0 && (
                       <div className="mt-4">
-                        <h3 className="text-xs font-semibold mb-2" style={{ color: MUTED }}>
+                        <h3
+                          className="text-xs font-semibold mb-2"
+                          style={{ color: MUTED }}
+                        >
                           Quantity pricing
                         </h3>
-                        <div className="rounded-xl overflow-hidden border" style={{ borderColor: BORDER }}>
+                        <div
+                          className="rounded-xl overflow-hidden border"
+                          style={{ borderColor: BORDER }}
+                        >
                           <table className="w-full text-sm">
                             <thead style={{ background: BG }}>
                               <tr>
-                                <th className="py-2 px-3 text-left font-medium" style={{ color: MUTED }}>Qty</th>
-                                <th className="py-2 px-3 text-right font-medium" style={{ color: MUTED }}>Price</th>
+                                <th
+                                  className="py-2 px-3 text-left font-medium"
+                                  style={{ color: MUTED }}
+                                >
+                                  Qty
+                                </th>
+                                <th
+                                  className="py-2 px-3 text-right font-medium"
+                                  style={{ color: MUTED }}
+                                >
+                                  Price
+                                </th>
+                                <th
+                                  className="py-2 px-3 text-right font-medium"
+                                  style={{ color: MUTED }}
+                                >
+                                  Transport
+                                </th>
                               </tr>
                             </thead>
                             <tbody>
                               {product.pricing.map((price, index) => (
-                                <tr key={index} className="border-t" style={{ borderColor: BORDER }}>
-                                  <td className="py-2 px-3" style={{ color: INK }}>{price.quantity}+</td>
-                                  <td className="py-2 px-3 text-right font-semibold" style={{ color: "#1D7A43" }}>
+                                <tr
+                                  key={index}
+                                  className="border-t"
+                                  style={{ borderColor: BORDER }}
+                                >
+                                  <td
+                                    className="py-2 px-3"
+                                    style={{ color: INK }}
+                                  >
+                                    {price.quantity}+
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 text-right font-semibold"
+                                    style={{ color: "#1D7A43" }}
+                                  >
                                     ₹{Number(price.price).toLocaleString()}
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 text-right font-medium"
+                                    style={{ color: STEEL }}
+                                  >
+                                    ₹
+                                    {Number(
+                                      price.transportCharge || 0
+                                    ).toLocaleString()}
                                   </td>
                                 </tr>
                               ))}
@@ -743,7 +958,10 @@ const GetAllProducts = () => {
                     )}
 
                     {product.description && (
-                      <div className="mt-3 text-sm leading-relaxed" style={{ color: MUTED }}>
+                      <div
+                        className="mt-3 text-sm leading-relaxed"
+                        style={{ color: MUTED }}
+                      >
                         {expanded
                           ? product.description
                           : product.description.slice(0, 80)}
@@ -762,7 +980,12 @@ const GetAllProducts = () => {
                     <div className="flex gap-2.5 mt-auto pt-5">
                       <button
                         onClick={() =>
-                          openEditModal(product, deliveryCharge, deliveryTime, paymentMethods)
+                          openEditModal(
+                            product,
+                            deliveryCharge,
+                            deliveryTime,
+                            paymentMethods
+                          )
                         }
                         className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition text-white"
                         style={{ background: STEEL }}
@@ -773,7 +996,11 @@ const GetAllProducts = () => {
                       <button
                         onClick={() => deleteProduct(product._id)}
                         className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition border"
-                        style={{ borderColor: "#F0BABA", color: "#B4302F", background: "#FBEEEE" }}
+                        style={{
+                          borderColor: "#F0BABA",
+                          color: "#B4302F",
+                          background: "#FBEEEE",
+                        }}
                       >
                         <Trash2 size={15} />
                         Delete
@@ -790,12 +1017,18 @@ const GetAllProducts = () => {
       {/* ================= EDIT MODAL ================= */}
       {editProduct && (
         <div className="fixed inset-0 bg-black/55 backdrop-blur-sm flex items-center justify-center z-50 p-3 sm:p-5">
-          <div className="w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto" style={{ background: SURFACE }}>
+          <div
+            className="w-full max-w-3xl rounded-2xl sm:rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto"
+            style={{ background: SURFACE }}
+          >
             <div
               className="sticky top-0 border-b px-5 sm:px-6 py-4 flex items-center justify-between z-10 rounded-t-2xl sm:rounded-t-3xl"
               style={{ background: SURFACE, borderColor: BORDER }}
             >
-              <h2 className="text-xl sm:text-2xl font-bold" style={{ color: INK }}>
+              <h2
+                className="text-xl sm:text-2xl font-bold"
+                style={{ color: INK }}
+              >
                 Edit product
               </h2>
               <button
@@ -810,7 +1043,10 @@ const GetAllProducts = () => {
             <div className="p-5 sm:p-6 space-y-6">
               {/* Images */}
               <div>
-                <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ color: INK }}>
+                <h3
+                  className="font-semibold mb-3 flex items-center gap-2"
+                  style={{ color: INK }}
+                >
                   <ImagePlus size={18} style={{ color: STEEL }} />
                   Product images
                 </h3>
@@ -867,15 +1103,19 @@ const GetAllProducts = () => {
                 </div>
               </div>
 
-              {/* Mark as NEW Arrival Box — bound to isNewProduct */}
+              {/* Mark as NEW Arrival */}
               <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/50 flex items-center justify-between">
                 <div>
-                  <label htmlFor="isNewProduct" className="font-bold text-emerald-950 flex items-center gap-2 cursor-pointer text-sm sm:text-base">
+                  <label
+                    htmlFor="isNewProduct"
+                    className="font-bold text-emerald-950 flex items-center gap-2 cursor-pointer text-sm sm:text-base"
+                  >
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" />
                     Mark as "NEW" Arrival
                   </label>
                   <p className="text-xs text-emerald-700 mt-0.5">
-                    Displays an animated "NEW" badge on product cards to boost visibility
+                    Displays an animated "NEW" badge on product cards to boost
+                    visibility
                   </p>
                 </div>
                 <input
@@ -888,11 +1128,14 @@ const GetAllProducts = () => {
                 />
               </div>
 
-              {/* Offer & Discount Section — bound to discountPercent / discountNote / user targeting */}
+              {/* Offer & Discount Section */}
               <div className="p-4 rounded-2xl border border-rose-200 bg-rose-50/40 space-y-3">
                 <h3 className="font-bold text-rose-950 flex items-center gap-2 text-sm sm:text-base">
                   <Tag size={18} className="text-rose-600" />
-                  Offer &amp; Discount <span className="text-xs font-normal text-rose-600">(Optional)</span>
+                  Offer &amp; Discount{" "}
+                  <span className="text-xs font-normal text-rose-600">
+                    (Optional)
+                  </span>
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -958,10 +1201,8 @@ const GetAllProducts = () => {
                     </label>
                   </div>
 
-                  {/* USER SEARCH & SELECTION SECTION */}
                   {editProduct.discountTargetType === "selected" && (
                     <div className="mt-3 bg-white p-3 sm:p-4 rounded-xl border border-rose-200 space-y-3">
-                      {/* DISCOUNT FOR OTHER (NON-SELECTED) USERS */}
                       <div className="p-3 rounded-lg bg-rose-50/60 border border-rose-100">
                         <p className="text-xs font-semibold text-rose-900 mb-2">
                           Discount for all OTHER users (not selected)
@@ -985,13 +1226,16 @@ const GetAllProducts = () => {
                           />
                         </div>
                         <p className="text-[11px] text-rose-700 mt-1.5">
-                          Selected users see the special discount above. Everyone else sees this one.
+                          Selected users see the special discount above.
+                          Everyone else sees this one.
                         </p>
                       </div>
 
-                      {/* SEARCH */}
                       <div className="relative">
-                        <Search size={16} className="absolute left-3 top-3 text-gray-400" />
+                        <Search
+                          size={16}
+                          className="absolute left-3 top-3 text-gray-400"
+                        />
                         <input
                           type="text"
                           placeholder="Search user by Name, Email or Phone..."
@@ -1011,7 +1255,6 @@ const GetAllProducts = () => {
                         )}
                       </div>
 
-                      {/* LIST HEADER (fixed height so layout never jumps) */}
                       <div className="flex items-center justify-between h-6 text-[11px] text-gray-500">
                         <span>
                           {usersLoading
@@ -1031,7 +1274,9 @@ const GetAllProducts = () => {
                           <button
                             type="button"
                             onClick={clearSelectedUsers}
-                            disabled={(editProduct.allowedUserIds || []).length === 0}
+                            disabled={
+                              (editProduct.allowedUserIds || []).length === 0
+                            }
                             className="font-semibold text-gray-500 hover:text-gray-800 disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             Clear
@@ -1039,7 +1284,6 @@ const GetAllProducts = () => {
                         </div>
                       </div>
 
-                      {/* USER LIST (fixed height + scroll) */}
                       <div
                         className="h-56 overflow-y-auto border border-gray-100 rounded-lg bg-white"
                         style={{ scrollbarGutter: "stable" }}
@@ -1067,9 +1311,9 @@ const GetAllProducts = () => {
                           </div>
                         ) : (
                           filteredUsers.map((user) => {
-                            const isSelected = (editProduct.allowedUserIds || []).includes(
-                              String(user._id)
-                            );
+                            const isSelected = (
+                              editProduct.allowedUserIds || []
+                            ).includes(String(user._id));
                             const displayName = user.name || "No Name";
                             const subText = [user.email, getUserPhone(user)]
                               .filter(Boolean)
@@ -1079,13 +1323,17 @@ const GetAllProducts = () => {
                               <label
                                 key={user._id}
                                 className={`flex items-center gap-3 h-14 px-3 border-b border-gray-100 last:border-b-0 cursor-pointer select-none transition-colors ${
-                                  isSelected ? "bg-rose-50" : "hover:bg-gray-50"
+                                  isSelected
+                                    ? "bg-rose-50"
+                                    : "hover:bg-gray-50"
                                 }`}
                               >
                                 <input
                                   type="checkbox"
                                   checked={isSelected}
-                                  onChange={() => toggleUserSelection(user._id)}
+                                  onChange={() =>
+                                    toggleUserSelection(user._id)
+                                  }
                                   className="w-4 h-4 shrink-0 accent-rose-600 cursor-pointer"
                                 />
 
@@ -1107,17 +1355,21 @@ const GetAllProducts = () => {
                         )}
                       </div>
 
-                      {/* SELECTED USERS (always rendered, fixed height) */}
                       <div className="pt-1">
                         <p className="text-[11px] font-semibold text-gray-600 mb-1.5 flex items-center gap-1">
-                          <UserCheck size={13} className="text-emerald-600" />
-                          Selected Users ({(editProduct.allowedUserIds || []).length})
+                          <UserCheck
+                            size={13}
+                            className="text-emerald-600"
+                          />
+                          Selected Users (
+                          {(editProduct.allowedUserIds || []).length})
                         </p>
 
                         <div className="h-16 overflow-y-auto rounded-lg border border-dashed border-gray-200 bg-gray-50/60 p-2">
                           {(editProduct.allowedUserIds || []).length === 0 ? (
                             <p className="text-[11px] text-gray-400">
-                              No users selected yet. Tick the checkbox next to a user above.
+                              No users selected yet. Tick the checkbox next to a
+                              user above.
                             </p>
                           ) : (
                             <div className="flex flex-wrap gap-1.5">
@@ -1130,7 +1382,9 @@ const GetAllProducts = () => {
                                     key={id}
                                     className="inline-flex items-center gap-1 bg-rose-100 text-rose-800 text-[11px] px-2 py-0.5 rounded-full font-medium"
                                   >
-                                    {matchedUser?.name || matchedUser?.email || getUserLabel(id)}
+                                    {matchedUser?.name ||
+                                      matchedUser?.email ||
+                                      getUserLabel(id)}
                                     <button
                                       type="button"
                                       onClick={() => toggleUserSelection(id)}
@@ -1160,7 +1414,11 @@ const GetAllProducts = () => {
                   { name: "stock", placeholder: "Stock", type: "number" },
                   { name: "size", placeholder: "Size (e.g. XL, 10 inch)" },
                   { name: "weight", placeholder: "Weight (e.g. 500g, 1kg)" },
-                  { name: "gst", placeholder: "GST percentage (%)", type: "number" },
+                  {
+                    name: "gst",
+                    placeholder: "GST percentage (%)",
+                    type: "number",
+                  },
                   { name: "hsnCode", placeholder: "HSN Code (e.g. 8203)" },
                   { name: "variantGroup", placeholder: "Variant group" },
                 ].map((field) => (
@@ -1179,7 +1437,10 @@ const GetAllProducts = () => {
 
               {/* Delivery Details */}
               <div>
-                <h3 className="font-semibold mb-3 flex items-center gap-2 text-sm" style={{ color: INK }}>
+                <h3
+                  className="font-semibold mb-3 flex items-center gap-2 text-sm"
+                  style={{ color: INK }}
+                >
                   <Truck size={18} style={{ color: STEEL }} />
                   Delivery details
                 </h3>
@@ -1207,20 +1468,28 @@ const GetAllProducts = () => {
 
               {/* Payment Methods */}
               <div>
-                <h3 className="font-semibold mb-3 flex items-center gap-2 text-sm" style={{ color: INK }}>
+                <h3
+                  className="font-semibold mb-3 flex items-center gap-2 text-sm"
+                  style={{ color: INK }}
+                >
                   <CreditCard size={18} style={{ color: STEEL }} />
                   Accepted payment methods
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {AVAILABLE_PAYMENT_METHODS.map((method) => {
-                    const isSelected = editProduct.paymentMethods?.includes(method);
+                    const isSelected =
+                      editProduct.paymentMethods?.includes(method);
                     return (
                       <label
                         key={method}
                         className="flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition text-sm font-medium"
                         style={
                           isSelected
-                            ? { borderColor: STEEL, background: `${STEEL}0D`, color: INK }
+                            ? {
+                                borderColor: STEEL,
+                                background: `${STEEL}0D`,
+                                color: INK,
+                              }
                             : { borderColor: BORDER, color: MUTED }
                         }
                       >
@@ -1238,10 +1507,13 @@ const GetAllProducts = () => {
                 </div>
               </div>
 
-              {/* Quantity Pricing */}
+              {/* Quantity Pricing - Now with Transport Charge */}
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-semibold text-sm flex items-center gap-2" style={{ color: INK }}>
+                  <h3
+                    className="font-semibold text-sm flex items-center gap-2"
+                    style={{ color: INK }}
+                  >
                     <Tag size={18} style={{ color: STEEL }} />
                     Quantity-based Pricing
                   </h3>
@@ -1249,36 +1521,75 @@ const GetAllProducts = () => {
                     type="button"
                     onClick={addPriceRow}
                     className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg border transition"
-                    style={{ borderColor: STEEL, color: STEEL, background: BG }}
+                    style={{
+                      borderColor: STEEL,
+                      color: STEEL,
+                      background: BG,
+                    }}
                   >
                     + Add Tier
                   </button>
                 </div>
 
+                {/* Column Headers */}
+                <div className="grid grid-cols-12 gap-2 mb-2 px-1">
+                  <div className="col-span-3 text-xs font-semibold" style={{ color: MUTED }}>
+                    Quantity
+                  </div>
+                  <div className="col-span-3 text-xs font-semibold" style={{ color: MUTED }}>
+                    Price (₹)
+                  </div>
+                  <div className="col-span-4 text-xs font-semibold" style={{ color: MUTED }}>
+                    Transport (₹)
+                  </div>
+                  <div className="col-span-2"></div>
+                </div>
+
                 <div className="space-y-2.5">
                   {editProduct.pricing?.map((p, index) => (
-                    <div key={index} className="flex items-center gap-2">
+                    <div
+                      key={index}
+                      className="grid grid-cols-12 gap-2 items-center"
+                    >
                       <input
                         type="number"
-                        placeholder="Min Qty (e.g. 1)"
+                        placeholder="Qty"
                         value={p.quantity ?? ""}
-                        onChange={(e) => handlePriceChange(index, "quantity", e.target.value)}
-                        className="w-1/2 rounded-xl px-4 py-2.5 text-sm outline-none border transition"
+                        onChange={(e) =>
+                          handlePriceChange(index, "quantity", e.target.value)
+                        }
+                        className="col-span-3 rounded-xl px-3 py-2.5 text-sm outline-none border transition"
                         style={{ borderColor: BORDER, color: INK }}
                       />
                       <input
                         type="number"
-                        placeholder="Price per unit (₹)"
+                        placeholder="Price"
                         value={p.price ?? ""}
-                        onChange={(e) => handlePriceChange(index, "price", e.target.value)}
-                        className="w-1/2 rounded-xl px-4 py-2.5 text-sm outline-none border transition"
+                        onChange={(e) =>
+                          handlePriceChange(index, "price", e.target.value)
+                        }
+                        className="col-span-3 rounded-xl px-3 py-2.5 text-sm outline-none border transition"
+                        style={{ borderColor: BORDER, color: INK }}
+                      />
+                      <input
+                        type="number"
+                        placeholder="Transport"
+                        value={p.transportCharge ?? ""}
+                        onChange={(e) =>
+                          handlePriceChange(
+                            index,
+                            "transportCharge",
+                            e.target.value
+                          )
+                        }
+                        className="col-span-4 rounded-xl px-3 py-2.5 text-sm outline-none border transition"
                         style={{ borderColor: BORDER, color: INK }}
                       />
                       {editProduct.pricing.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removePriceRow(index)}
-                          className="p-2.5 rounded-xl border transition text-red-600 hover:bg-red-50"
+                          className="col-span-2 p-2.5 rounded-xl border transition text-red-600 hover:bg-red-50 flex items-center justify-center"
                           style={{ borderColor: "#F0BABA" }}
                         >
                           <Trash2 size={16} />
@@ -1291,7 +1602,10 @@ const GetAllProducts = () => {
 
               {/* Description */}
               <div>
-                <h3 className="font-semibold mb-2 text-sm" style={{ color: INK }}>
+                <h3
+                  className="font-semibold mb-2 text-sm"
+                  style={{ color: INK }}
+                >
                   Description
                 </h3>
                 <textarea
@@ -1306,12 +1620,19 @@ const GetAllProducts = () => {
               </div>
 
               {/* Submit / Cancel Actions */}
-              <div className="flex gap-3 pt-4 border-t" style={{ borderColor: BORDER }}>
+              <div
+                className="flex gap-3 pt-4 border-t"
+                style={{ borderColor: BORDER }}
+              >
                 <button
                   type="button"
                   onClick={closeEditModal}
                   className="flex-1 py-3 rounded-xl border text-sm font-semibold transition"
-                  style={{ borderColor: BORDER, color: INK, background: BG }}
+                  style={{
+                    borderColor: BORDER,
+                    color: INK,
+                    background: BG,
+                  }}
                 >
                   Cancel
                 </button>
