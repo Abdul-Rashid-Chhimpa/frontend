@@ -14,6 +14,7 @@ import {
   Home as HomeIcon, Search, ShoppingCart, ClipboardList, UserRound,
 } from "lucide-react";
 
+
 const API_BASE = "https://backend-3-axez.onrender.com";
 
 // Daytake section ke "Watch video" popup ki video. Apni product video ka URL yahan daalo.
