@@ -38,6 +38,8 @@ import {
   Plus,
   Clock,
   Boxes,
+  Phone,
+  Info,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 import axios from "axios";
@@ -45,7 +47,7 @@ import axios from "axios";
 const API_BASE = "https://backend-3-axez.onrender.com";
 const FAV_KEY = "pedwal_favorite_products";
 
-// Backdrop tints. Image badalne par background in rangon me wash hota hai.
+// Backdrop tints
 const TINTS = ["#6366f1", "#f59e0b", "#10b981", "#ec4899", "#0ea5e9", "#8b5cf6"];
 
 const STAR =
@@ -78,7 +80,6 @@ const getImageUrl = (img) => {
   return img;
 };
 
-// Product ki saari images (string ya {url}), duplicate hata kar
 const getProductImages = (product) => {
   if (!product) return ["/no-image.png"];
   const list = [];
@@ -110,7 +111,7 @@ const getReviewCount = (product) =>
   0;
 
 // ======================================================
-// STARS (partial fill)
+// STARS
 // ======================================================
 const Stars = ({ value }) => {
   const row = (fill) =>
@@ -143,7 +144,7 @@ const Stars = ({ value }) => {
 };
 
 // ======================================================
-// ROLLING NUMBER (price / total badalne par roll hota hai)
+// ROLLING NUMBER
 // ======================================================
 const RollingNumber = ({ value, format = money, className = "" }) => {
   const ref = useRef(null);
@@ -234,12 +235,10 @@ const StockBattery = ({ stock, capacity = 100 }) => {
               />
             )}
           </div>
-
           <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold text-gray-800 pointer-events-none">
             {qty <= 0 ? "0%" : `${Math.round(fillPercent)}%`}
           </span>
         </div>
-
         <div className="w-[5px] h-[12px] rounded-r-sm bg-gray-400" />
       </div>
 
@@ -275,9 +274,6 @@ const ProductDetails = () => {
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
-  const [selectedPayment, setSelectedPayment] = useState("");
-  const [selectedDeliveryMethod, setSelectedDeliveryMethod] =
-    useState("standard");
 
   // cart button animation, like
   const [cartState, setCartState] = useState("idle");
@@ -478,81 +474,27 @@ const ProductDetails = () => {
     }
   }, [id]);
 
-  // ================= PAYMENT METHODS =================
-  const availablePaymentMethods = useMemo(() => {
-    const allMethods = [
-      {
-        id: "upi",
-        label: "UPI / Google Pay",
-        desc: "Instant pay via UPI apps",
-        icon: Wallet,
-        backendNames: ["upi", "upi / google pay"],
-      },
-      {
-        id: "card",
-        label: "Credit / Debit Card",
-        desc: "Visa, Mastercard, RuPay",
-        icon: CreditCard,
-        backendNames: [
-          "card",
-          "credit / debit card",
-          "credit card",
-          "debit card",
-        ],
-      },
-      {
-        id: "cod",
-        label: "Cash on Delivery",
-        desc: "Pay cash upon arrival",
-        icon: Banknote,
-        backendNames: ["cod", "cash on delivery"],
-      },
-      {
-        id: "netbanking",
-        label: "Net Banking",
-        desc: "All major banks supported",
-        icon: Building,
-        backendNames: ["netbanking", "net banking"],
-      },
-    ];
-
-    if (
-      !product?.paymentMethods ||
-      !Array.isArray(product.paymentMethods) ||
-      product.paymentMethods.length === 0
-    ) {
-      return allMethods;
-    }
-
-    const filtered = allMethods.filter((method) =>
-      product.paymentMethods.some((backendMethod) =>
-        method.backendNames.includes(String(backendMethod).toLowerCase().trim())
-      )
-    );
-
-    return filtered.length > 0 ? filtered : allMethods;
-  }, [product]);
-
-  useEffect(() => {
-    if (availablePaymentMethods.length > 0) {
-      setSelectedPayment(availablePaymentMethods[0].id);
-    }
-  }, [availablePaymentMethods]);
-
-  // ================= PRICING TIERS =================
+  // ================= PRICING TIERS (with transportCharge) =================
   const pricingTiers = useMemo(() => {
-    if (!product) return [{ minQty: 1, price: 0 }];
+    if (!product) return [{ minQty: 1, price: 0, transportCharge: 0 }];
 
     if (product.pricing && product.pricing.length > 0) {
       return [...product.pricing]
         .map((tier) => ({
           minQty: Number(tier.quantity || tier.minQty || 1),
           price: Number(tier.price) || 0,
+          transportCharge: Number(tier.transportCharge) || 0,
         }))
         .sort((a, b) => a.minQty - b.minQty);
     }
 
-    return [{ minQty: 1, price: Number(product.price) || 0 }];
+    return [
+      {
+        minQty: 1,
+        price: Number(product.price) || 0,
+        transportCharge: 0,
+      },
+    ];
   }, [product]);
 
   const activeTierIndex = useMemo(() => {
@@ -565,6 +507,8 @@ const ProductDetails = () => {
   }, [quantity, pricingTiers]);
 
   const baseUnitPrice = pricingTiers[activeTierIndex]?.price || 0;
+  const activeTransportCharge =
+    pricingTiers[activeTierIndex]?.transportCharge || 0;
 
   // ================= DISCOUNT =================
   const discountPercent = useMemo(() => {
@@ -589,29 +533,7 @@ const ProductDetails = () => {
   const totalPrice = unitPrice * quantity;
   const totalSavings = hasDiscount ? totalOriginalPrice - totalPrice : 0;
 
-  // ================= DELIVERY =================
-  const backendDeliveryCharge = useMemo(() => {
-    if (!product) return 0;
-
-    if (
-      typeof product.delivery === "object" &&
-      product.delivery?.charge !== undefined
-    ) {
-      return Number(product.delivery.charge) || 0;
-    }
-
-    if (product.deliveryCharge !== undefined) {
-      return Number(product.deliveryCharge) || 0;
-    }
-
-    return typeof product.delivery === "number" ? product.delivery : 0;
-  }, [product]);
-
-  const deliveryCharge = useMemo(() => {
-    if (selectedDeliveryMethod === "standard") return backendDeliveryCharge;
-    return backendDeliveryCharge + 100;
-  }, [selectedDeliveryMethod, backendDeliveryCharge]);
-
+  // ================= GST =================
   const gstPercent = Number(product?.gst) || 0;
   const hasGst = gstPercent > 0;
 
@@ -620,7 +542,8 @@ const ProductDetails = () => {
     return (totalPrice * gstPercent) / 100;
   }, [totalPrice, gstPercent, hasGst]);
 
-  const grandTotal = totalPrice + gstAmount + deliveryCharge;
+  // Grand Total = Product Total + GST + Transport Charge (from tier)
+  const grandTotal = totalPrice + gstAmount + activeTransportCharge;
 
   // ================= RATING / WORD =================
   const rating = Math.min(5, Math.max(0, getRating(product)));
@@ -636,7 +559,7 @@ const ProductDetails = () => {
   }, [product]);
 
   // ======================================================
-  // GSAP: initial visibility (sirf dikhne wali image visible)
+  // GSAP EFFECTS (kept same as original)
   // ======================================================
   useLayoutEffect(() => {
     if (!ready) return;
@@ -654,7 +577,6 @@ const ProductDetails = () => {
     if (wordRef.current) gsap.set(wordRef.current, { yPercent: 0, autoAlpha: 1 });
   }, [ready, imagesList]);
 
-  // A band of light crosses the image
   const sweep = (delay) => {
     const sh = sheenRef.current;
     if (!sh || prefersReduced()) return;
@@ -674,7 +596,6 @@ const ProductDetails = () => {
     if (ready) sweep(0.6);
   }, [ready]);
 
-  // Image swap: purani upar se nikalti hai, nayi neeche se aati hai
   useEffect(() => {
     if (!ready) return;
     const next = Math.min(selectedImage, imagesList.length - 1);
@@ -729,7 +650,6 @@ const ProductDetails = () => {
       );
   }, [selectedImage, ready]);
 
-  // Slow float while section is on screen
   useEffect(() => {
     const wrap = floatRef.current;
     const floor = floorRef.current;
@@ -751,7 +671,6 @@ const ProductDetails = () => {
     };
   }, [ready]);
 
-  // Image pointer ki taraf jhukti hai (sirf mouse / pen)
   useEffect(() => {
     const root = rootRef.current;
     const tilt = tiltRef.current;
@@ -919,13 +838,14 @@ const ProductDetails = () => {
       price: unitPrice,
       originalPrice: originalUnitPrice,
       discountPercent,
-      paymentMethod: selectedPayment,
-      deliveryMethod: selectedDeliveryMethod,
-      deliveryCharge,
+      transportCharge: activeTransportCharge,
+      gstPercent,
+      gstAmount,
       grandTotal,
       selectedOption: {
         quantity: addQty,
         price: unitPrice,
+        transportCharge: activeTransportCharge,
         label: `${addQty} units`,
       },
     });
@@ -934,7 +854,6 @@ const ProductDetails = () => {
     return true;
   };
 
-  // Add to cart button: spin -> "Added" -> idle
   const onAddClick = () => {
     if (cartState !== "idle") return;
     const ok = handleAddToCart();
@@ -1005,7 +924,7 @@ const ProductDetails = () => {
     });
   };
 
-  // ================= LOUPE (hold on image) =================
+  // ================= LOUPE =================
   const placeLoupe = (cx, cy) => {
     const stage = stageRef.current;
     const img = shoeRefs.current[shown.current];
@@ -1076,7 +995,6 @@ const ProductDetails = () => {
         });
       return;
     }
-    // chhota click (mouse) = fullscreen viewer
     if (e.type === "pointerup" && e.pointerType !== "touch") openImageViewer();
   };
 
@@ -1124,205 +1042,62 @@ const ProductDetails = () => {
     );
   }
 
-  // ================= STOCK LINE (hero) =================
-  const stockTone = isOutOfStock ? "out" : maxStock <= 10 ? "low" : "ok";
-  const stockText = isOutOfStock
-    ? "Out of stock"
-    : stockTone === "low"
-    ? `Only ${maxStock} left`
-    : `In stock · ${maxStock} units available`;
-
-  const deliveryTimeText = product?.delivery?.time
-    ? `Estimated: ${product.delivery.time} Days`
-    : "Delivered in 3-5 Business Days";
-
-  // ================= ADD TO CART BUTTON (hero + summary) =================
-  const renderCartButton = (extra = "") => (
+  // ================= RENDER CART BUTTON =================
+  const renderCartButton = (extraClass = "") => (
     <button
       type="button"
-      className={`pdx-cta ${extra}`}
-      data-state={cartState}
       onClick={onAddClick}
-      disabled={isOutOfStock || quantity < 1}
-      aria-live="polite"
+      disabled={isOutOfStock || cartState !== "idle"}
+      className={`pdx-cta ${extraClass}`}
+      data-state={cartState}
     >
       <span className="pdx-cta-idle">
-        <ShoppingCart size={17} />
-        {isOutOfStock ? "OUT OF STOCK" : "ADD TO CART"}
+        <ShoppingCart size={16} />
+        Add to Cart
       </span>
-      <span className="pdx-cta-busy" aria-hidden="true">
+      <span className="pdx-cta-busy">
         <i />
+        Adding...
       </span>
       <span className="pdx-cta-done">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12.5l4.2 4.2L19 7" />
+        <svg viewBox="0 0 24 24">
+          <path d="M5 13l4 4L19 7" />
         </svg>
-        ADDED
+        Added
       </span>
     </button>
   );
 
-  const specRows = [
-    product.category && { icon: Layers, label: "Category", value: product.category },
-    product.brand && { icon: Tag, label: "Brand", value: product.brand },
-    product.variantGroup && {
-      icon: Layers,
-      label: "Variant group",
-      value: product.variantGroup,
-    },
-    { icon: Package, label: "Material", value: product.material || "N/A" },
-    product.hsnCode && { icon: Hash, label: "HSN code", value: product.hsnCode },
-    product.size && { icon: Ruler, label: "Size", value: product.size },
-    product.weight && { icon: Scale, label: "Weight", value: product.weight },
-    hasGst && { icon: Percent, label: "GST", value: `${gstPercent}%` },
-    product?.delivery?.time && {
-      icon: Clock,
-      label: "Delivery time",
-      value: `${product.delivery.time} Days`,
-    },
-    { icon: Boxes, label: "Stock", value: `${backendStock} units` },
-  ].filter(Boolean);
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 py-4 sm:py-6 md:py-8 px-3 sm:px-4">
-      <div className="max-w-7xl mx-auto">
-        {/* BACK */}
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+        {/* Back button */}
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-medium mb-4 sm:mb-6 transition text-sm sm:text-base"
+          className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-indigo-600 mb-4 transition"
         >
-          <ArrowLeft size={18} />
+          <ArrowLeft size={16} />
           Back
         </button>
 
-        {/* ===================================================
-            HERO  (name + description | floating image | buy)
-        =================================================== */}
-        <section
-          ref={rootRef}
-          className="pdx-hero shadow-xl"
-          style={{ "--t": TINTS[safeIndex % TINTS.length] }}
-          aria-label={product.name}
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
-        >
-          {imagesList.map((_, i) => (
-            <span
-              key={i}
-              className="pdx-bg"
-              data-on={i === safeIndex}
-              style={{ "--t": TINTS[i % TINTS.length] }}
-              aria-hidden="true"
-            />
-          ))}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+          {/* ================= LEFT: IMAGES + DETAILS ================= */}
+          <div className="lg:col-span-7 space-y-5">
+            {/* HERO IMAGE */}
+            <div
+              ref={rootRef}
+              className="pdx-hero"
+              style={{ "--t": TINTS[safeIndex % TINTS.length] }}
+            >
+              {imagesList.map((_, i) => (
+                <div
+                  key={i}
+                  className="pdx-bg"
+                  data-on={i === safeIndex}
+                  style={{ "--t": TINTS[i % TINTS.length] }}
+                />
+              ))}
 
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)_minmax(0,1fr)] gap-6 lg:gap-8 p-5 sm:p-8 lg:p-10 items-start">
-            {/* ---------- LEFT: info ---------- */}
-            <div className="relative z-10 order-1">
-              <div className="flex flex-wrap gap-2 mb-3">
-                {product.category && (
-                  <span className="bg-white/70 backdrop-blur text-indigo-700 text-[11px] font-semibold px-2.5 py-1 rounded-full uppercase">
-                    {product.category}
-                  </span>
-                )}
-                {product.brand && (
-                  <span className="bg-white/70 backdrop-blur text-emerald-700 text-[11px] font-semibold px-2.5 py-1 rounded-full uppercase">
-                    {product.brand}
-                  </span>
-                )}
-                {product.variantGroup && (
-                  <span className="bg-white/70 backdrop-blur text-purple-700 text-[11px] font-semibold px-2.5 py-1 rounded-full flex items-center gap-1">
-                    <Layers size={12} />
-                    Group: {product.variantGroup}
-                  </span>
-                )}
-              </div>
-
-              <h1 className="text-2xl sm:text-3xl xl:text-4xl font-extrabold text-gray-900 leading-tight capitalize text-balance">
-                {product.name}
-              </h1>
-
-              {hasDiscount && (
-                <span className="mt-3 inline-flex items-center gap-1 bg-red-500 text-white text-[11px] sm:text-xs font-bold px-3 py-1.5 rounded-full shadow">
-                  <Tag size={12} />
-                  {discountNote
-                    ? `${discountNote} (${discountPercent}% OFF)`
-                    : `${discountPercent}% OFF`}
-                </span>
-              )}
-
-              {product.description && (
-                <div className="mt-4">
-                  <p className="text-gray-600 italic text-sm leading-relaxed line-clamp-5 whitespace-pre-line">
-                    {product.description}
-                  </p>
-                  <a
-                    href="#pdx-description"
-                    className="inline-block mt-1.5 text-xs font-semibold text-indigo-700 underline underline-offset-4"
-                  >
-                    Read full description
-                  </a>
-                </div>
-              )}
-
-              {(product.size || product.weight || product.material) && (
-                <div className="flex flex-wrap gap-2 mt-4 text-xs text-gray-700">
-                  {product.material && (
-                    <span className="bg-white/70 backdrop-blur px-2.5 py-1 rounded-md font-medium">
-                      Material: {product.material}
-                    </span>
-                  )}
-                  {product.size && (
-                    <span className="flex items-center gap-1 bg-white/70 backdrop-blur px-2.5 py-1 rounded-md font-medium">
-                      <Ruler size={13} className="text-gray-500" />
-                      Size: {product.size}
-                    </span>
-                  )}
-                  {product.weight && (
-                    <span className="flex items-center gap-1 bg-white/70 backdrop-blur px-2.5 py-1 rounded-md font-medium">
-                      <Scale size={13} className="text-gray-500" />
-                      Weight: {product.weight}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* thumbnails */}
-              <div className="flex items-center gap-2.5 mt-6">
-                {imagesList.slice(0, 4).map((img, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => setSelectedImage(index)}
-                    onDoubleClick={() => openImageViewer(index)}
-                    aria-label={`Show image ${index + 1}`}
-                    className={`pdx-thumb ${safeIndex === index ? "is-on" : ""}`}
-                  >
-                    <img
-                      src={img}
-                      alt={`Thumbnail ${index + 1}`}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = "/no-image.png";
-                      }}
-                    />
-                  </button>
-                ))}
-                {imagesList.length > 4 && (
-                  <button
-                    type="button"
-                    className="pdx-more"
-                    aria-label={`View all ${imagesList.length} photos`}
-                    onClick={() => openImageViewer(4)}
-                  >
-                    +{imagesList.length - 4}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* ---------- CENTER: floating image ---------- */}
-            <div className="order-2 relative">
               <div
                 ref={stageRef}
                 className="pdx-stage"
@@ -1330,383 +1105,236 @@ const ProductDetails = () => {
                 onPointerMove={onStageMove}
                 onPointerUp={onStageUp}
                 onPointerCancel={onStageUp}
-                onClick={() => {
-                  if (lastPointer.current === "touch") openImageViewer();
-                }}
               >
-                <span ref={wordRef} className="pdx-word" aria-hidden="true">
+                <div ref={wordRef} className="pdx-word">
                   {wordText}
-                </span>
-                <span ref={floorRef} className="pdx-floor" aria-hidden="true" />
+                </div>
 
                 <div ref={floatRef} className="pdx-float">
                   <div ref={tiltRef} className="pdx-tilt">
-                    {imagesList.map((img, i) => (
+                    {imagesList.map((src, i) => (
                       <img
-                        key={`${img}-${i}`}
-                        ref={(el) => {
-                          shoeRefs.current[i] = el;
-                        }}
+                        key={i}
+                        ref={(el) => (shoeRefs.current[i] = el)}
+                        src={src}
+                        alt={`${product.name} ${i + 1}`}
                         className="pdx-shoe"
-                        src={img}
-                        alt={i === safeIndex ? product.name : ""}
-                        aria-hidden={i === safeIndex ? undefined : true}
                         draggable={false}
                         onError={(e) => {
-                          e.currentTarget.onerror = null;
-                          e.currentTarget.src = "/no-image.png";
+                          e.target.src = "/no-image.png";
                         }}
                       />
                     ))}
-                    <span ref={sheenRef} className="pdx-sheen" aria-hidden="true" />
+                  </div>
+                  <div ref={floorRef} className="pdx-floor" />
+                </div>
+
+                <div ref={sheenRef} className="pdx-sheen" />
+                <div ref={loupeRef} className="pdx-loupe">
+                  <span ref={loupeImgRef} />
+                </div>
+
+                <span className="pdx-hint" data-seen={hintSeen}>
+                  <span className="pdx-hint-fine">Hold to magnify · Click for full view</span>
+                  <span className="pdx-hint-touch">Tap for full view</span>
+                </span>
+              </div>
+
+              {/* Thumbnails */}
+              {imagesList.length > 1 && (
+                <div className="flex gap-2 px-4 pb-4 overflow-x-auto">
+                  {imagesList.map((img, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`pdx-thumb ${safeIndex === i ? "is-on" : ""}`}
+                      onClick={() => setSelectedImage(i)}
+                    >
+                      <img src={img} alt="" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* PRODUCT INFO CARD */}
+            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 leading-tight">
+                    {product.name}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                    {product.brand && (
+                      <span className="text-sm text-gray-500">{product.brand}</span>
+                    )}
+                    {product.category && (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700">
+                        <Tag size={11} />
+                        {product.category}
+                      </span>
+                    )}
+                    {product.isNewProduct && (
+                      <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
+                        NEW
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                <span ref={loupeRef} className="pdx-loupe" aria-hidden="true">
-                  <span ref={loupeImgRef} />
-                </span>
-
-                <span className="pdx-hint" data-seen={hintSeen} aria-hidden="true">
-                  <span className="pdx-hint-fine">Hold to zoom · click to view</span>
-                  <span className="pdx-hint-touch">Tap to view</span>
-                </span>
-
-                <button
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openImageViewer();
-                  }}
-                  className="absolute bottom-3 right-3 z-10 bg-black/60 hover:bg-black/80 text-white p-2 rounded-lg backdrop-blur-sm transition"
-                  title="View fullscreen"
-                  aria-label="View fullscreen"
-                >
-                  <Maximize2 size={18} />
-                </button>
-
-                {imagesList.length > 1 && (
-                  <span className="absolute top-3 right-3 z-10 text-[11px] font-semibold text-gray-700 bg-white/70 backdrop-blur px-2.5 py-1 rounded-full tabular-nums">
-                    {safeIndex + 1} / {imagesList.length}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* ---------- RIGHT: buy column ---------- */}
-            <div className="relative z-10 order-3">
-              {/* rating */}
-              {rating > 0 && (
-                <div className="flex items-center justify-between">
-                  <span className="pdx-label">REVIEWS</span>
-                  <span className="flex items-center gap-1.5">
-                    <Stars value={rating} />
-                    <span className="text-xs font-semibold text-gray-700 tabular-nums">
-                      {rating.toFixed(1)}
-                    </span>
-                    {reviewCount > 0 && (
-                      <span className="text-xs text-gray-500 tabular-nums">
-                        ({reviewCount})
-                      </span>
-                    )}
-                  </span>
-                </div>
-              )}
-
-              {/* quantity tiers (re-price) */}
-              <span className={`pdx-label block ${rating > 0 ? "mt-5" : ""}`}>
-                QUANTITY PRICING
-              </span>
-              <div className="flex flex-wrap gap-2 mt-2.5" role="group" aria-label="Quantity pricing">
-                {pricingTiers.map((tier, index) => {
-                  const disabled = isOutOfStock || tier.minQty > maxStock;
-                  return (
-                    <button
-                      key={index}
-                      type="button"
-                      disabled={disabled}
-                      aria-pressed={index === activeTierIndex}
-                      onClick={() => setQuantity(tier.minQty)}
-                      className="pdx-tier"
-                      title={`${tier.minQty}+ units at ${money(tier.price)} / unit`}
-                    >
-                      <small>{tier.minQty}+ units</small>
-                      <b>₹{tier.price}</b>
-                      <em>/ unit</em>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* price */}
-              <div className="mt-5 flex items-center justify-between gap-3">
-                <span className="pdx-label">PRICE</span>
-                <div className="text-right">
-                  {hasDiscount && (
-                    <p className="text-xs text-gray-400 line-through font-medium tabular-nums">
-                      {money(originalUnitPrice)}
-                    </p>
-                  )}
-                  <RollingNumber
-                    value={unitPrice}
-                    className="text-2xl sm:text-3xl font-extrabold text-gray-900 tabular-nums"
-                  />
-                  <span className="text-xs text-gray-500"> / unit</span>
-                </div>
-              </div>
-              {hasDiscount && (
-                <p className="mt-1 text-right text-xs sm:text-sm text-emerald-700 font-semibold">
-                  After {discountPercent}% off · You save{" "}
-                  {money(originalUnitPrice - unitPrice)} per unit
-                </p>
-              )}
-
-              {/* stock line */}
-              <p className="pdx-stock" data-tone={stockTone} aria-live="polite">
-                {stockText}
-              </p>
-              {alreadyInCart > 0 && (
-                <p className="mt-1 text-xs text-amber-600">
-                  Already in cart: {alreadyInCart} units
-                </p>
-              )}
-
-              {/* quantity stepper */}
-              <div className="mt-5 flex items-center justify-between">
-                <span className="pdx-label">QUANTITY</span>
-                <div className="pdx-stepper">
-                  <button
-                    type="button"
-                    aria-label="Decrease quantity"
-                    disabled={isOutOfStock || quantity <= 1}
-                    onClick={() => handleQuantityChange(quantity - 1)}
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    max={Math.max(1, maxStock)}
-                    value={quantity}
-                    disabled={isOutOfStock}
-                    onChange={(e) => handleQuantityChange(e.target.value)}
-                    aria-label="Quantity"
-                  />
-                  <button
-                    type="button"
-                    aria-label="Increase quantity"
-                    disabled={isOutOfStock || quantity >= maxStock}
-                    onClick={() => handleQuantityChange(quantity + 1)}
-                  >
-                    <Plus size={15} />
-                  </button>
-                </div>
-              </div>
-
-              {/* actions */}
-              <div className="relative flex items-center gap-4 mt-6">
-                {renderCartButton("flex-1")}
-
+                {/* Like */}
                 <button
                   ref={likeBtnRef}
                   type="button"
+                  onClick={toggleLike}
                   className="pdx-like"
                   aria-pressed={liked}
-                  aria-label="Save to favourites"
-                  onClick={toggleLike}
+                  title={liked ? "Remove from favourites" : "Add to favourites"}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <svg viewBox="0 0 24 24">
                     <path d={HEART} />
                   </svg>
-                  <span ref={burstRef} className="pdx-burst" aria-hidden="true">
+                  <span ref={burstRef} className="pdx-burst">
                     {[0, 1, 2, 3, 4, 5, 6].map((i) => (
                       <svg key={i} viewBox="0 0 24 24">
                         <path d={HEART} fill="currentColor" />
                       </svg>
                     ))}
                   </span>
-                </button>
-
-                <span ref={pillRef} className="pdx-pill" role="status" aria-live="polite">
-                  {liked ? <b>♥ </b> : null}
-                  {likeMsg}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => navigate("/cart")}
-                className="mt-3 w-full bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm transition shadow-lg"
-              >
-                Go to Cart
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* ===================================================
-            DETAILS + ORDER SUMMARY
-        =================================================== */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.78fr)] gap-6 mt-6">
-          <div className="space-y-6 min-w-0">
-            {/* SPECIFICATIONS */}
-            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-              <h3 className="font-bold text-gray-900 mb-4 text-base sm:text-lg">
-                Product Specifications
-              </h3>
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {specRows.map(({ icon: Icon, label, value }) => (
-                  <div
-                    key={label}
-                    className="flex items-center gap-3 rounded-xl bg-gray-50 border border-gray-100 px-3.5 py-3"
-                  >
-                    <span className="p-2 rounded-lg bg-indigo-50 text-indigo-600 shrink-0">
-                      <Icon size={16} />
-                    </span>
-                    <div className="min-w-0">
-                      <dt className="text-[11px] uppercase tracking-wide text-gray-500">
-                        {label}
-                      </dt>
-                      <dd className="text-sm font-semibold text-gray-800 break-words">
-                        {value}
-                      </dd>
-                    </div>
-                  </div>
-                ))}
-              </dl>
-            </div>
-
-            {/* DELIVERY OPTIONS */}
-            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-              <h3 className="font-bold text-gray-900 mb-4 text-base sm:text-lg">
-                Select Delivery Option
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedDeliveryMethod("standard")}
-                  className={`relative p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all ${
-                    selectedDeliveryMethod === "standard"
-                      ? "border-indigo-600 bg-indigo-50/70 shadow-sm ring-2 ring-indigo-500/20"
-                      : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
-                  }`}
-                >
-                  <div
-                    className={`p-2 rounded-lg ${
-                      selectedDeliveryMethod === "standard"
-                        ? "bg-indigo-600 text-white"
-                        : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    <Truck size={18} />
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-xs sm:text-sm text-gray-800">
-                        Standard Delivery
-                      </span>
-                      <span className="text-xs font-bold text-indigo-700">
-                        {backendDeliveryCharge === 0
-                          ? "FREE"
-                          : `₹${backendDeliveryCharge}`}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-gray-500">{deliveryTimeText}</p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedDeliveryMethod("express")}
-                  className={`relative p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all ${
-                    selectedDeliveryMethod === "express"
-                      ? "border-indigo-600 bg-indigo-50/70 shadow-sm ring-2 ring-indigo-500/20"
-                      : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
-                  }`}
-                >
-                  <div
-                    className={`p-2 rounded-lg ${
-                      selectedDeliveryMethod === "express"
-                        ? "bg-amber-500 text-white"
-                        : "bg-gray-100 text-gray-600"
-                    }`}
-                  >
-                    <Zap size={18} />
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-semibold text-xs sm:text-sm text-gray-800">
-                        Express Delivery
-                      </span>
-                      <span className="text-xs font-bold text-indigo-700">
-                        ₹{backendDeliveryCharge + 100}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-gray-500">
-                      Faster Express Delivery
-                    </p>
-                  </div>
+                  <span ref={pillRef} className="pdx-pill">
+                    {likeMsg}
+                  </span>
                 </button>
               </div>
-            </div>
 
-            {/* PAYMENT METHODS */}
-            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-              <h3 className="font-bold text-gray-900 mb-4 text-base sm:text-lg">
-                Select Payment Method
-              </h3>
+              {/* Rating */}
+              {(rating > 0 || reviewCount > 0) && (
+                <div className="flex items-center gap-2">
+                  <Stars value={rating} />
+                  <span className="text-sm text-gray-500">
+                    {rating > 0 ? rating.toFixed(1) : "—"}
+                    {reviewCount > 0 && ` · ${reviewCount} reviews`}
+                  </span>
+                </div>
+              )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
-                {availablePaymentMethods.map((method) => {
-                  const Icon = method.icon;
-                  const isSelected = selectedPayment === method.id;
+              {/* Price + Discount */}
+              <div className="flex flex-wrap items-end gap-3">
+                <div>
+                  <p className="text-xs text-gray-500 mb-0.5">Unit Price</p>
+                  <div className="flex items-baseline gap-2">
+                    <RollingNumber
+                      value={unitPrice}
+                      className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums"
+                    />
+                    {hasDiscount && (
+                      <span className="text-base text-gray-400 line-through">
+                        {money(originalUnitPrice)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {hasDiscount && (
+                  <span className="bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+                    {discountPercent}% OFF
+                  </span>
+                )}
+                {discountNote && (
+                  <span className="text-xs font-medium text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
+                    {discountNote}
+                  </span>
+                )}
+              </div>
 
-                  return (
-                    <button
-                      key={method.id}
-                      type="button"
-                      onClick={() => setSelectedPayment(method.id)}
-                      className={`p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer text-left ${
-                        isSelected
-                          ? "border-indigo-600 bg-indigo-50/80 shadow-sm ring-2 ring-indigo-500/20"
-                          : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`p-2 rounded-lg ${
-                            isSelected
-                              ? "bg-indigo-600 text-white"
-                              : "bg-gray-100 text-gray-500"
-                          }`}
+              {/* Specs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                {product.material && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <Layers size={15} className="text-indigo-500" />
+                    <span>{product.material}</span>
+                  </div>
+                )}
+                {product.size && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <Ruler size={15} className="text-indigo-500" />
+                    <span>{product.size}</span>
+                  </div>
+                )}
+                {product.weight && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <Scale size={15} className="text-indigo-500" />
+                    <span>{product.weight}</span>
+                  </div>
+                )}
+                {product.hsnCode && (
+                  <div className="flex items-center gap-2 text-sm text-gray-600">
+                    <Hash size={15} className="text-indigo-500" />
+                    <span>HSN {product.hsnCode}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Quantity Pricing Tiers */}
+              {pricingTiers.length > 0 && (
+                <div className="pt-3 border-t border-gray-100">
+                  <p className="text-xs font-semibold text-gray-500 mb-2.5">
+                    Quantity based pricing
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {pricingTiers.map((tier, i) => {
+                      const isActive = i === activeTierIndex;
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => setQuantity(tier.minQty)}
+                          className={`pdx-tier ${isActive ? "" : ""}`}
+                          aria-pressed={isActive}
                         >
-                          <Icon size={18} />
-                        </div>
+                          <small>{tier.minQty}+ units</small>
+                          <b>{money(tier.price)}</b>
+                          {tier.transportCharge > 0 && (
+                            <em className="text-amber-600">
+                              +{money(tier.transportCharge)} transport
+                            </em>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
 
-                        <div>
-                          <p
-                            className={`text-xs sm:text-sm font-semibold ${
-                              isSelected ? "text-indigo-900" : "text-gray-800"
-                            }`}
-                          >
-                            {method.label}
-                          </p>
-                          <p className="text-[10px] text-gray-400">{method.desc}</p>
-                        </div>
-                      </div>
-
-                      {isSelected && (
-                        <div className="w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center flex-shrink-0">
-                          <Check size={12} strokeWidth={3} />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
+            {/* IMPORTANT NOTE + CALL */}
+            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-amber-100 text-amber-700 flex-shrink-0">
+                  <Info size={18} />
+                </div>
+                <div className="space-y-2 text-sm text-amber-900">
+                  <p className="font-bold text-base">Important Notes</p>
+                  <ul className="space-y-1.5 list-disc list-inside text-xs sm:text-sm">
+                    <li>
+                      <strong>Transport Charge</strong> depends on the quantity tier you select. Higher quantity can reduce transport cost.
+                    </li>
+                    <li>
+                      <strong>GST</strong> is calculated separately on the product amount and is shown clearly in the total.
+                    </li>
+                    <li>
+                      For any query regarding transport, delivery timing or bulk orders, please call us.
+                    </li>
+                  </ul>
+                </div>
               </div>
+
+              <a
+                href="tel:9251113598"
+                className="flex items-center justify-center gap-2 w-full sm:w-auto sm:inline-flex px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold text-sm transition shadow-md"
+              >
+                <Phone size={18} />
+                Call Now: 9251113598
+              </a>
             </div>
 
             {/* DESCRIPTION */}
@@ -1725,11 +1353,11 @@ const ProductDetails = () => {
             )}
           </div>
 
-          {/* ---------- ORDER SUMMARY (sticky) ---------- */}
-          <aside className="min-w-0">
-            <div className="lg:sticky lg:top-24 space-y-6">
+          {/* ================= RIGHT: ORDER SUMMARY (sticky) ================= */}
+          <aside className="lg:col-span-5 min-w-0">
+            <div className="lg:sticky lg:top-24 space-y-5">
               <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-                {/* availability */}
+                {/* Availability */}
                 <p className="font-semibold text-gray-800 mb-2 text-sm">
                   Availability
                 </p>
@@ -1747,7 +1375,7 @@ const ProductDetails = () => {
                   )}
                 </div>
 
-                {/* quantity selector */}
+                {/* Quantity selector */}
                 <div className="mt-6">
                   <div className="flex items-center justify-between mb-2.5">
                     <p className="text-sm font-medium text-gray-700">
@@ -1807,7 +1435,7 @@ const ProductDetails = () => {
                 </div>
 
                 {/* TOTAL BREAKDOWN */}
-                <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2">
+                <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2.5">
                   {hasDiscount && (
                     <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500">
                       <span>
@@ -1824,7 +1452,9 @@ const ProductDetails = () => {
                       {hasDiscount ? "After discount" : "Subtotal"} (₹{unitPrice} ×{" "}
                       {quantity})
                     </span>
-                    <span className="font-medium">₹{totalPrice.toLocaleString()}</span>
+                    <span className="font-medium">
+                      ₹{totalPrice.toLocaleString()}
+                    </span>
                   </div>
 
                   {hasDiscount && totalSavings > 0 && (
@@ -1849,16 +1479,28 @@ const ProductDetails = () => {
                     </div>
                   )}
 
-                  <div className="flex justify-between items-center text-xs sm:text-sm text-gray-600">
-                    <span>Delivery Charge</span>
-                    <span className="font-medium">
-                      {deliveryCharge === 0 ? "FREE" : `+ ₹${deliveryCharge}`}
-                    </span>
+                  {/* TRANSPORT CHARGE - Animated Highlight */}
+                  <div className="relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-3 py-2.5">
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-200/40 to-transparent animate-shimmer" />
+                    <div className="relative flex justify-between items-center text-sm font-semibold text-amber-900">
+                      <span className="flex items-center gap-1.5">
+                        <Truck size={15} className="text-amber-600" />
+                        Transport Charge
+                        <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                          Qty based
+                        </span>
+                      </span>
+                      <span className="text-base font-bold text-amber-800 tabular-nums">
+                        {activeTransportCharge === 0
+                          ? "FREE"
+                          : `+ ₹${activeTransportCharge.toLocaleString()}`}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="border-t border-indigo-200/60 pt-2 flex justify-between items-center">
+                  <div className="border-t border-indigo-200/60 pt-2.5 flex justify-between items-center">
                     <span className="text-gray-800 font-bold text-sm sm:text-base">
-                      GrandTotal
+                      Grand Total
                     </span>
                     <RollingNumber
                       value={grandTotal}
@@ -1876,28 +1518,6 @@ const ProductDetails = () => {
                   >
                     Go to Cart
                   </button>
-                </div>
-
-                {/* TRUST */}
-                <div className="grid grid-cols-3 gap-2 mt-6 pt-5 border-t border-gray-200/80 text-center">
-                  <div className="flex flex-col items-center">
-                    <Truck size={20} className="text-indigo-600 mb-1" />
-                    <span className="text-[11px] font-medium text-gray-700">
-                      Fast Delivery
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <ShieldCheck size={20} className="text-emerald-600 mb-1" />
-                    <span className="text-[11px] font-medium text-gray-700">
-                      100% Authentic
-                    </span>
-                  </div>
-                  <div className="flex flex-col items-center">
-                    <RotateCcw size={20} className="text-purple-600 mb-1" />
-                    <span className="text-[11px] font-medium text-gray-700">
-                      Easy Returns
-                    </span>
-                  </div>
                 </div>
               </div>
             </div>
@@ -1996,7 +1616,6 @@ const ProductDetails = () => {
                   }
                 }}
                 onTouchMove={(e) => {
-                  // PINCH ZOOM
                   if (e.touches.length === 2) {
                     const currentDistance = getTouchDistance(e.touches);
                     const initialDistance = pinchStartRef.current.distance;
@@ -2007,7 +1626,6 @@ const ProductDetails = () => {
                       setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)));
                     }
                   }
-                  // DRAG WHEN ZOOMED
                   if (e.touches.length === 1 && zoom > 1) {
                     setPan({
                       x:
@@ -2138,7 +1756,6 @@ const ProductDetails = () => {
         }
         .pdx-hero img { max-width: none; display: block; }
 
-        /* backdrop wash per image */
         .pdx-bg {
           position: absolute; inset: 0; z-index: -1; opacity: 0;
           transition: opacity 0.8s ease; pointer-events: none;
@@ -2149,7 +1766,6 @@ const ProductDetails = () => {
         }
         .pdx-bg[data-on="true"] { opacity: 1; }
 
-        /* stage */
         .pdx-stage { position: relative; height: 300px; touch-action: pan-y; user-select: none; }
         @media (min-width: 640px) { .pdx-stage { height: 400px; } }
         @media (min-width: 1024px) { .pdx-stage { height: 520px; } }
@@ -2185,7 +1801,6 @@ const ProductDetails = () => {
           background: linear-gradient(100deg, transparent 40%, rgba(255,255,255,0.55) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat;
         }
 
-        /* loupe */
         .pdx-loupe {
           position: absolute; left: 0; top: 0; z-index: 3;
           width: 150px; aspect-ratio: 1; border-radius: 50%; overflow: hidden;
@@ -2206,7 +1821,6 @@ const ProductDetails = () => {
           .pdx-hint-touch { display: inline; }
         }
 
-        /* thumbs */
         .pdx-thumb {
           flex: none; width: 54px; height: 40px; overflow: hidden; border-radius: 8px;
           background: #fff; opacity: 0.6; outline-offset: 3px;
@@ -2216,63 +1830,25 @@ const ProductDetails = () => {
         .pdx-thumb:hover { transform: translateY(-2px); opacity: 1; }
         .pdx-thumb.is-on { opacity: 1; box-shadow: 0 0 0 2px #111827; }
         .pdx-thumb img { width: 100%; height: 100%; object-fit: contain; }
-        .pdx-more {
-          flex: none; width: 40px; height: 40px; display: grid; place-items: center;
-          background: #111827; color: #fff; font-size: 12px; font-weight: 600;
-          transition: transform 0.25s;
-        }
-        .pdx-more:hover { transform: scale(1.08); }
 
-        /* labels / stars */
-        .pdx-label { font-size: 12px; color: #6b7280; letter-spacing: 0.04em; font-weight: 500; }
         .pdx-stars { position: relative; display: inline-block; color: #9ca3af; }
         .pdx-starrow { display: flex; gap: 2px; }
         .pdx-starfill { position: absolute; inset: 0; color: #f59e0b; transition: clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
         .pdx-stars svg { width: 14px; height: 14px; }
 
-        /* tier chips */
         .pdx-tier {
           display: flex; flex-direction: column; align-items: center; justify-content: center;
-          min-width: 78px; padding: 8px 12px; border-radius: 14px;
+          min-width: 90px; padding: 8px 12px; border-radius: 14px;
           border: 1.5px solid #111827; background: transparent; line-height: 1.15;
           transition: background 0.25s, color 0.25s, transform 0.2s;
         }
         .pdx-tier small { font-size: 10px; opacity: 0.75; }
         .pdx-tier b { font-size: 14px; font-weight: 700; }
-        .pdx-tier em { font-size: 9px; font-style: normal; opacity: 0.65; }
+        .pdx-tier em { font-size: 9px; font-style: normal; opacity: 0.9; }
         .pdx-tier:not(:disabled):hover { transform: scale(1.05); }
         .pdx-tier[aria-pressed="true"] { background: #111827; color: #fff; }
-        .pdx-tier:disabled { opacity: 0.35; cursor: not-allowed; border-width: 1px; }
+        .pdx-tier[aria-pressed="true"] em { color: #fbbf24 !important; }
 
-        /* stock line */
-        .pdx-stock {
-          display: flex; align-items: center; gap: 6px; margin-top: 12px;
-          font-size: 12px; color: #6b7280;
-        }
-        .pdx-stock::before {
-          content: ""; width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
-        }
-        .pdx-stock[data-tone="low"] { color: #c2410c; }
-        .pdx-stock[data-tone="low"]::before { background: #f97316; }
-        .pdx-stock[data-tone="out"] { color: #b4302f; }
-        .pdx-stock[data-tone="out"]::before { background: #9ca3af; }
-
-        /* stepper */
-        .pdx-stepper {
-          display: inline-flex; align-items: center; border-radius: 12px; overflow: hidden;
-          background: rgba(255,255,255,0.75); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12);
-        }
-        .pdx-stepper button { width: 36px; height: 38px; display: grid; place-items: center; transition: background 0.2s; }
-        .pdx-stepper button:not(:disabled):hover { background: rgba(0,0,0,0.06); }
-        .pdx-stepper button:disabled { opacity: 0.35; cursor: not-allowed; }
-        .pdx-stepper input {
-          width: 56px; height: 38px; text-align: center; font-weight: 700; font-size: 14px;
-          background: transparent; outline: none; -moz-appearance: textfield;
-        }
-        .pdx-stepper input::-webkit-outer-spin-button,
-        .pdx-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-
-        /* add to cart button */
         .pdx-cta {
           position: relative; display: grid; place-items: center; overflow: hidden;
           min-height: 46px; padding: 0 20px; border-radius: 12px;
@@ -2305,7 +1881,6 @@ const ProductDetails = () => {
         .pdx-cta[data-state="done"] .pdx-cta-done svg { stroke-dashoffset: 0; }
         .pdx-cta:disabled { opacity: 0.45; cursor: not-allowed; }
 
-        /* like */
         .pdx-like { position: relative; width: 28px; height: 28px; display: grid; place-items: center; color: #111827; flex: none; }
         .pdx-like > svg { width: 82%; height: 82%; overflow: visible; }
         .pdx-like > svg path { fill: none; stroke: currentColor; stroke-width: 1.8; transition: fill 0.3s, stroke 0.3s; }
@@ -2318,10 +1893,18 @@ const ProductDetails = () => {
           background: #111827; color: #fff; font-size: 11px; font-weight: 500;
           visibility: hidden; opacity: 0; pointer-events: none;
         }
-        .pdx-pill b { color: #fb7185; font-weight: 700; }
+
+        @keyframes shimmer {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(100%); }
+        }
+        .animate-shimmer {
+          animation: shimmer 2.2s ease-in-out infinite;
+        }
 
         @media (prefers-reduced-motion: reduce) {
           .pdx-hero * { transition: none !important; animation: none !important; }
+          .animate-shimmer { animation: none; }
         }
       `}</style>
     </div>
