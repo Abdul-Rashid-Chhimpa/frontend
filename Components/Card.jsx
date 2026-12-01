@@ -24,6 +24,11 @@ import {
   Search,
   Zap,
   Award,
+  Check,
+  ShoppingCart,
+  ArrowRight,
+  ArrowUp,
+  ChevronsDown,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 
@@ -72,6 +77,10 @@ const AMBER = "#F0A420";
 const AMBER_DARK = "#C97F0F";
 const STEEL = "#2B4A5E";
 const STEEL_DARK = "#17303E";
+
+// Desktop par sidebar + products panel ki fixed height (andar scroll hota hai)
+const PANEL_HEIGHT = "lg:h-[calc(100vh-7rem)] lg:min-h-[580px]";
+const PAGE_SIZE = 12;
 
 const SORT_OPTIONS = [
   { value: "featured", label: "Featured" },
@@ -146,7 +155,7 @@ const StarRating = ({ rating = 0, size = 12, showValue = true }) => {
 };
 
 // ======================================================
-// IMAGE SLIDER (Blinkit style auto slide)
+// IMAGE SLIDER (Blinkit style auto slide - product ki saari images)
 // ======================================================
 const ImageSlider = ({ images, alt, interval = 3000 }) => {
   const [index, setIndex] = useState(0);
@@ -220,7 +229,7 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
               alt={`${alt || "Product"} ${i + 1}`}
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
-              className="w-full h-full object-contain p-1 sm:p-1.5 bg-white group-hover:scale-105 transition duration-500 select-none"
+              className="w-full h-full object-contain p-1 sm:p-1.5 mix-blend-multiply group-hover:scale-105 transition duration-500 select-none"
               onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "https://placehold.co/400x400?text=No+Image";
@@ -263,6 +272,11 @@ const Card = () => {
   const navigate = useNavigate();
   const uid = useId();
 
+  const scrollRef = useRef(null); // products ka scroll container
+  const gridRef = useRef(null);
+  const scrollTicking = useRef(false);
+  const loadMoreFrom = useRef(null);
+
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
@@ -276,11 +290,17 @@ const Card = () => {
   const [minRating, setMinRating] = useState("any");
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState("featured");
-  const [visibleProducts, setVisibleProducts] = useState(12);
+  const [visibleProducts, setVisibleProducts] = useState(PAGE_SIZE);
   const [showMobileFilter, setShowMobileFilter] = useState(false);
+
+  // --- SCROLL / SPOTLIGHT STATE ---
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [showTop, setShowTop] = useState(false);
 
   const [localAdded, setLocalAdded] = useState({});
   const [limitMsgId, setLimitMsgId] = useState(null);
+  const [addedId, setAddedId] = useState(null);
+  const addedTimer = useRef(null);
   const pendingAddsRef = useRef({});
 
   // ========== ANIMATED PLACEHOLDER STATES ==========
@@ -328,6 +348,7 @@ const Card = () => {
 
   useEffect(() => {
     fetchProducts();
+    return () => clearTimeout(addedTimer.current);
   }, []);
 
   useEffect(() => {
@@ -361,7 +382,6 @@ const Card = () => {
 
     const unique = [...new Set(names)];
 
-    // Shuffle suggestions so products appear in a varied order
     for (let i = unique.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [unique[i], unique[j]] = [unique[j], unique[i]];
@@ -370,13 +390,11 @@ const Card = () => {
     return unique.length > 0 ? unique : ["Search product, brand ya material..."];
   }, [products]);
 
-  // Reset ticker when product suggestions change
   useEffect(() => {
     setPlaceholderIndex(0);
     setIsSliding(false);
   }, [suggestions]);
 
-  // Smooth bottom-to-top ticker (pauses while the user is typing)
   useEffect(() => {
     if (search || suggestions.length <= 1) {
       setIsSliding(false);
@@ -497,9 +515,66 @@ const Card = () => {
     }
   });
 
+  const visibleList = filteredProducts.slice(0, visibleProducts);
+
+  // Filter badalne par: list reset + scroll top + spotlight pehle product par
   useEffect(() => {
-    setVisibleProducts(12);
+    setVisibleProducts(PAGE_SIZE);
+    setActiveIndex(0);
+    setShowTop(false);
+    scrollRef.current?.scrollTo({ top: 0 });
   }, [selectedCategory, maxPrice, showOnlyOffers, showOnlyNew, inStockOnly, minRating, search, sortBy]);
+
+  // Load more dabane par: naye cards ki taraf smooth scroll
+  useEffect(() => {
+    if (loadMoreFrom.current === null) return;
+    const start = loadMoreFrom.current;
+    loadMoreFrom.current = null;
+    const kid = gridRef.current?.children[start];
+    if (kid && scrollRef.current) {
+      scrollRef.current.scrollTo({ top: Math.max(0, kid.offsetTop - 8), behavior: "smooth" });
+    }
+  }, [visibleProducts]);
+
+  const handleLoadMore = () => {
+    loadMoreFrom.current = visibleProducts;
+    setVisibleProducts((p) => p + PAGE_SIZE);
+  };
+
+  // Scroll par: kaun sa card upar hai (spotlight usi ko dikhata hai)
+  const handleListScroll = () => {
+    if (scrollTicking.current) return;
+    scrollTicking.current = true;
+    requestAnimationFrame(() => {
+      scrollTicking.current = false;
+      const el = scrollRef.current;
+      const grid = gridRef.current;
+      if (!el) return;
+      setShowTop(el.scrollTop > 420);
+      if (!grid || grid.children.length === 0) return;
+
+      const kids = grid.children;
+      let idx = kids.length - 1;
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+      if (!atBottom) {
+        for (let i = 0; i < kids.length; i++) {
+          const k = kids[i];
+          if (k.offsetTop + k.offsetHeight * 0.55 > el.scrollTop) {
+            idx = i;
+            break;
+          }
+        }
+      }
+      setActiveIndex((prev) => (prev === idx ? prev : idx));
+    });
+  };
+
+  const scrollToIndex = (i) => {
+    const kid = gridRef.current?.children[i];
+    if (kid && scrollRef.current) {
+      scrollRef.current.scrollTo({ top: Math.max(0, kid.offsetTop - 8), behavior: "smooth" });
+    }
+  };
 
   const handleClearFilters = () => {
     setSelectedCategory([]);
@@ -609,6 +684,11 @@ const Card = () => {
         [product._id]: (prev[product._id] || 0) + 1,
       }));
     }
+
+    // "Added" feedback animation
+    setAddedId(product._id);
+    clearTimeout(addedTimer.current);
+    addedTimer.current = setTimeout(() => setAddedId(null), 1300);
   };
 
   const goToProduct = (product) => {
@@ -654,9 +734,9 @@ const Card = () => {
       <div style={{ background: BG }}>
         <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 py-6">
           <div className="h-8 w-48 rounded-lg shimmer mb-6" style={{ background: "rgba(230,232,235,0.7)" }} />
-          <div className="grid lg:grid-cols-[15rem_minmax(0,1fr)] gap-6 lg:gap-10">
+          <div className="grid lg:grid-cols-[17rem_minmax(0,1fr)] gap-6 lg:gap-8">
             <div className="hidden lg:block">
-              <div className="h-[420px] rounded-xl shimmer" style={{ background: "rgba(230,232,235,0.6)" }} />
+              <div className="h-[460px] rounded-2xl shimmer" style={{ background: "rgba(23,48,62,0.25)" }} />
             </div>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
               {Array.from({ length: 6 }).map((_, i) => renderSkeletonCard(i))}
@@ -680,7 +760,7 @@ const Card = () => {
   }
 
   // ======================================================
-  // FILTER PANEL (used in desktop sidebar + mobile sheet)
+  // FILTER PANEL (desktop sidebar + mobile sheet dono me)
   // ======================================================
   const sectionTitleCls = "text-[11px] font-semibold uppercase tracking-wider";
 
@@ -836,9 +916,169 @@ const Card = () => {
   };
 
   // ======================================================
+  // SPOTLIGHT (lookbook style) - scroll ke saath product badalta hai
+  // ======================================================
+  const renderSpotThumb = (product, targetIndex) => {
+    if (!product) return <span className="shrink-0" style={{ width: 46 }} />;
+    return (
+      <button
+        type="button"
+        onClick={() => scrollToIndex(targetIndex)}
+        aria-label={`Show ${product.name}`}
+        title={product.name}
+        className="spot-thumb shrink-0 overflow-hidden rounded-lg bg-white"
+        style={{ width: 46, height: 58 }}
+      >
+        <img
+          src={getProductImages(product)[0]}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-contain p-0.5"
+          onError={(e) => {
+            e.currentTarget.onerror = null;
+            e.currentTarget.src = "https://placehold.co/100x120?text=.";
+          }}
+        />
+      </button>
+    );
+  };
+
+  const renderSpotlight = () => {
+    if (visibleList.length === 0) return null;
+    const idx = Math.min(activeIndex, visibleList.length - 1);
+    const cur = visibleList[idx];
+    const prev = visibleList[idx - 1];
+    const next = visibleList[idx + 1];
+    const price = getCalculatedPrice(cur);
+    const base = getLowestPrice(cur);
+    const disc = getDiscount(cur);
+    const progress = ((idx + 1) / Math.max(filteredProducts.length, 1)) * 100;
+    const num = String(idx + 1).padStart(2, "0");
+    const total = String(filteredProducts.length).padStart(2, "0");
+
+    return (
+      <div
+        className="relative shrink-0 overflow-hidden rounded-2xl p-4 text-white"
+        style={{
+          background: `radial-gradient(120% 70% at 50% 28%, rgba(240,164,32,0.20) 0%, rgba(240,164,32,0) 60%), linear-gradient(165deg, ${STEEL_DARK} 0%, #0E1B24 100%)`,
+          boxShadow: "0 18px 40px -20px rgba(14,27,36,0.8)",
+        }}
+      >
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.3em] text-white/60">
+            <span className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: AMBER }} />
+            Spotlight
+          </span>
+          <span className="text-[10px] tabular-nums tracking-widest text-white/50">
+            {num} / {total}
+          </span>
+        </div>
+
+        <h3
+          key={`num-${cur._id}`}
+          className="spot-text mt-1 text-2xl font-light uppercase tracking-[0.22em]"
+        >
+          Item {num}
+        </h3>
+
+        {/* Blur side thumbs + centre product */}
+        <div className="mt-3 flex items-end justify-center gap-3">
+          <div>{renderSpotThumb(prev, idx - 1)}</div>
+
+          <div key={`img-${cur._id}`} className="spot-in relative shrink-0" style={{ width: 112 }}>
+            <div className="group relative aspect-[4/5] overflow-hidden rounded-xl bg-white shadow-2xl">
+              <ImageSlider images={getProductImages(cur)} alt={cur.name} interval={2600} />
+            </div>
+            <span className="pointer-events-none absolute -bottom-2 left-1/2 h-3 w-20 -translate-x-1/2 rounded-full bg-black/60 blur-md" />
+          </div>
+
+          <div>{renderSpotThumb(next, idx + 1)}</div>
+        </div>
+
+        <div key={`txt-${cur._id}`} className="spot-text mt-4">
+          <p className="text-[11px] font-bold uppercase leading-snug tracking-[0.14em] line-clamp-2">
+            {cur.name}
+          </p>
+          {(cur.brand || cur.material) && (
+            <p className="mt-0.5 text-[10px] text-white/55 line-clamp-1">
+              {[cur.brand, cur.material].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          <div className="mt-1.5 flex items-baseline gap-2">
+            <span className="text-sm font-bold tabular-nums">₹{price}</span>
+            {disc > 0 && (
+              <>
+                <span className="text-[10px] text-white/45 line-through tabular-nums">₹{base}</span>
+                <span className="text-[10px] font-bold" style={{ color: AMBER }}>{disc}% OFF</span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => goToProduct(cur)}
+            className="spot-link mt-2.5 text-[10px] font-bold uppercase tracking-[0.22em]"
+          >
+            Shop the tool
+          </button>
+        </div>
+
+        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
+          <div
+            className="h-full transition-all duration-500 ease-out"
+            style={{ width: `${progress}%`, background: `linear-gradient(90deg, ${AMBER}, #D9381E)` }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  // Mobile par chhota spotlight strip
+  const renderCompactSpotlight = () => {
+    if (visibleList.length === 0) return null;
+    const idx = Math.min(activeIndex, visibleList.length - 1);
+    const cur = visibleList[idx];
+    const price = getCalculatedPrice(cur);
+    const progress = ((idx + 1) / Math.max(filteredProducts.length, 1)) * 100;
+    const num = String(idx + 1).padStart(2, "0");
+
+    return (
+      <div
+        className="relative lg:hidden shrink-0 overflow-hidden rounded-xl p-3 text-white"
+        style={{ background: `linear-gradient(165deg, ${STEEL_DARK} 0%, #0E1B24 100%)` }}
+      >
+        <div key={`c-${cur._id}`} className="spot-text flex items-center gap-3">
+          <div className="group relative h-14 w-12 shrink-0 overflow-hidden rounded-lg bg-white">
+            <ImageSlider images={getProductImages(cur)} alt={cur.name} interval={2600} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[9px] uppercase tracking-[0.25em] text-white/55">
+              Item {num} / {String(filteredProducts.length).padStart(2, "0")}
+            </p>
+            <p className="truncate text-xs font-bold uppercase tracking-wider">{cur.name}</p>
+            <p className="text-xs font-semibold tabular-nums" style={{ color: AMBER }}>₹{price}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => goToProduct(cur)}
+            className="spot-link shrink-0 text-[9px] font-bold uppercase tracking-[0.2em]"
+          >
+            Shop
+          </button>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 h-[2px] bg-white/10">
+          <div
+            className="h-full transition-all duration-500"
+            style={{ width: `${progress}%`, background: AMBER }}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  // ======================================================
   // PRODUCT CARD
   // ======================================================
-  const renderProductCard = (product, productIndex) => {
+  const renderProductCard = (product, productIndex, isActive) => {
     const basePrice = getLowestPrice(product);
     const discountPercentage = getDiscount(product);
     const finalPrice = getCalculatedPrice(product);
@@ -850,6 +1090,7 @@ const Card = () => {
 
     const inCartQty = getCartQty(product._id);
     const limitReached = inStock && inCartQty >= Number(product.stock);
+    const justAdded = addedId === product._id;
 
     const hasVarieties =
       product.variantGroup &&
@@ -867,18 +1108,21 @@ const Card = () => {
           if (e.key === "Enter" && e.target === e.currentTarget) goToProduct(product);
         }}
         style={{
-          background: SURFACE,
+          background: "linear-gradient(180deg, #FFFFFF 0%, #FAFBFC 100%)",
           border: `1px solid ${BORDER}`,
-          animationDelay: `${Math.min(productIndex, 8) * 45}ms`,
+          animationDelay: `${(productIndex % PAGE_SIZE) * 55}ms`,
         }}
-        className="card-in group relative flex flex-col overflow-hidden rounded-xl cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4A5E]"
+        className={`card-in pcard group flex flex-col overflow-hidden rounded-2xl cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4A5E] ${isActive ? "is-active" : ""}`}
       >
         {/* Image (auto slider with all product images) */}
         <div
-          className="relative aspect-square overflow-hidden border-b"
-          style={{ background: "#FFFFFF", borderColor: BORDER }}
+          className="shine relative aspect-square overflow-hidden border-b"
+          style={{
+            background: "linear-gradient(145deg, #F8FAFC 0%, #E9EDF1 100%)",
+            borderColor: BORDER,
+          }}
         >
-          <div className={`absolute inset-0 ${!inStock ? "opacity-60" : ""}`}>
+          <div className={`absolute inset-0 transition-opacity ${!inStock ? "opacity-60" : ""}`}>
             <ImageSlider
               images={productImages}
               alt={product.name}
@@ -955,14 +1199,22 @@ const Card = () => {
                   Price
                 </p>
                 {hasDiscount ? (
-                  <div className="flex items-baseline gap-1 flex-wrap">
-                    <span className="text-base sm:text-lg font-extrabold tabular-nums" style={{ color: "#D9381E" }}>
-                      ₹{finalPrice}
+                  <>
+                    <div className="flex items-baseline gap-1 flex-wrap">
+                      <span className="text-base sm:text-lg font-extrabold tabular-nums" style={{ color: "#D9381E" }}>
+                        ₹{finalPrice}
+                      </span>
+                      <span className="text-[10px] text-gray-400 line-through font-medium tabular-nums">
+                        ₹{basePrice}
+                      </span>
+                    </div>
+                    <span
+                      className="mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[9px] font-bold"
+                      style={{ background: "#E4F3E9", color: "#1D7A43" }}
+                    >
+                      Save ₹{Math.max(basePrice - finalPrice, 0)}
                     </span>
-                    <span className="text-[10px] text-gray-400 line-through font-medium tabular-nums">
-                      ₹{basePrice}
-                    </span>
-                  </div>
+                  </>
                 ) : (
                   <span className="text-base sm:text-lg font-extrabold tabular-nums" style={{ color: INK }}>
                     ₹{basePrice}
@@ -994,10 +1246,11 @@ const Card = () => {
                   e.stopPropagation();
                   goToProduct(product);
                 }}
-                className="text-white rounded-lg py-2 text-[11px] sm:text-xs font-semibold hover:opacity-90 active:scale-95 transition"
-                style={{ background: STEEL }}
+                className="buy-btn flex items-center justify-center gap-1 text-white rounded-xl py-2 text-[11px] sm:text-xs font-semibold hover:brightness-110 active:scale-95 transition"
+                style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)` }}
               >
                 Buy now
+                <ArrowRight size={13} className="transition-transform" />
               </button>
 
               <button
@@ -1007,14 +1260,28 @@ const Card = () => {
                   e.stopPropagation();
                   handleAddToCart(product, finalPrice);
                 }}
-                className="rounded-lg py-2 text-[11px] sm:text-xs font-bold transition disabled:cursor-not-allowed hover:opacity-90 active:scale-95"
+                className="flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] sm:text-xs font-bold transition-all duration-300 disabled:cursor-not-allowed hover:brightness-105 active:scale-95"
                 style={
                   !inStock || limitReached
                     ? { background: "#F1F2EF", color: MUTED }
-                    : { background: AMBER, color: "#1A1200" }
+                    : justAdded
+                    ? { background: "#1D7A43", color: "#FFFFFF" }
+                    : { background: `linear-gradient(135deg, ${AMBER} 0%, #F5B94A 100%)`, color: "#1A1200" }
                 }
               >
-                {limitReached ? "Max in cart" : "Add to cart"}
+                {limitReached ? (
+                  "Max in cart"
+                ) : justAdded ? (
+                  <>
+                    <Check size={13} className="added-pop" />
+                    Added
+                  </>
+                ) : (
+                  <>
+                    <ShoppingCart size={13} />
+                    Add to cart
+                  </>
+                )}
               </button>
             </div>
 
@@ -1036,7 +1303,7 @@ const Card = () => {
                     },
                   });
                 }}
-                className="w-full mt-1.5 py-1.5 rounded-lg border font-semibold text-[10px] sm:text-[11px] hover:bg-gray-50 active:scale-95 transition"
+                className="w-full mt-1.5 py-1.5 rounded-xl border font-semibold text-[10px] sm:text-[11px] hover:bg-gray-50 active:scale-95 transition"
                 style={{ borderColor: BORDER, color: STEEL }}
               >
                 View more varieties
@@ -1052,42 +1319,71 @@ const Card = () => {
   // MAIN RENDER
   // ======================================================
   const hasResults = products.length > 0 && filteredProducts.length > 0;
+  const shownCount = Math.min(visibleProducts, filteredProducts.length);
+  const shownPct = (shownCount / Math.max(filteredProducts.length, 1)) * 100;
 
   return (
-    <div style={{ background: BG }}>
-      <div className="max-w-7xl mx-auto w-full px-3 sm:px-4 md:px-6 py-5 sm:py-8 flex flex-col gap-8">
+    <div
+      style={{
+        background: BG,
+        backgroundImage:
+          "radial-gradient(60% 40% at 0% 0%, rgba(240,164,32,0.10) 0%, rgba(240,164,32,0) 70%), radial-gradient(50% 40% at 100% 100%, rgba(43,74,94,0.10) 0%, rgba(43,74,94,0) 70%)",
+      }}
+    >
+      <div className="max-w-7xl mx-auto w-full px-3 sm:px-4 md:px-6 py-5 sm:py-8 flex flex-col gap-6">
         {/* Header */}
         <div className="flex max-w-xl flex-col gap-2">
-          <span className="text-xs uppercase tracking-wider" style={{ color: MUTED }}>
+          <span
+            className="inline-flex w-fit items-center gap-2 rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]"
+            style={{ background: "rgba(43,74,94,0.08)", color: STEEL }}
+          >
+            <span className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: AMBER }} />
             Shop
           </span>
           <h1
             className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight"
             style={{ color: INK }}
           >
-            Our products
+            Our{" "}
+            <span
+              style={{
+                backgroundImage: `linear-gradient(90deg, ${STEEL}, ${AMBER_DARK})`,
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+                color: "transparent",
+              }}
+            >
+              products
+            </span>
           </h1>
-          <div className="w-10 h-1 rounded-full" style={{ background: AMBER }} />
+          <div className="title-bar h-1 rounded-full" style={{ background: `linear-gradient(90deg, ${AMBER}, #D9381E)` }} />
           <p className="text-xs sm:text-sm" style={{ color: MUTED }}>
             Browse the current collection of tools & hardware
           </p>
         </div>
 
         {/* LAYOUT */}
-        <div className="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
-          {/* DESKTOP SIDEBAR */}
-          <aside
-            aria-label="Filters"
-            className="hidden lg:flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start lg:max-h-[calc(100vh-7rem)] overflow-y-auto scrollbar-hide"
-          >
+        <div className="grid gap-5 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-8">
+          {/* DESKTOP SIDEBAR: spotlight (fixed) + filters (scroll) */}
+          <aside aria-label="Filters and spotlight" className={`hidden lg:flex flex-col gap-3 ${PANEL_HEIGHT}`}>
+            {renderSpotlight()}
+
             <div
-              className="rounded-xl p-4"
+              className="flex min-h-0 flex-1 flex-col rounded-2xl"
               style={{ background: SURFACE, border: `1px solid ${BORDER}` }}
             >
-              <div className="flex items-center justify-between border-b pb-3 mb-5" style={{ borderColor: BORDER }}>
+              <div className="flex shrink-0 items-center justify-between border-b px-4 py-3" style={{ borderColor: BORDER }}>
                 <span className="flex items-center gap-2 text-sm font-bold" style={{ color: INK }}>
                   <SlidersHorizontal size={16} />
                   Filters
+                  {activeFilterCount > 0 && (
+                    <span
+                      className="rounded-full px-1.5 py-0.5 text-[10px] font-bold"
+                      style={{ background: AMBER, color: "#1A1200" }}
+                    >
+                      {activeFilterCount}
+                    </span>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -1099,63 +1395,52 @@ const Card = () => {
                   Clear all
                 </button>
               </div>
-              {renderFilterPanel("d")}
-            </div>
 
-            <div
-              className="rounded-xl p-4"
-              style={{ background: SURFACE, border: `1px solid ${BORDER}` }}
-            >
-              <h3 className="text-sm font-bold" style={{ color: INK }}>
-                Store at a glance
-              </h3>
-              <div className="grid grid-cols-2 gap-2.5 mt-3">
-                {glanceStats.map((s) => (
-                  <div key={s.label} className="rounded-lg px-3 py-2.5" style={{ background: BG }}>
-                    <p className="text-xl font-extrabold leading-none" style={{ color: STEEL }}>
-                      {s.value}
-                    </p>
-                    <p className="text-[11px] mt-1" style={{ color: MUTED }}>
-                      {s.label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 products-scroll">
+                {renderFilterPanel("d")}
 
-            <div
-              className="rounded-xl p-4"
-              style={{ background: SURFACE, border: `1px solid ${BORDER}` }}
-            >
-              <div className="flex items-center gap-2">
-                <span className="w-1 h-4 rounded-full" style={{ background: AMBER }} />
-                <h3 className="text-sm font-bold" style={{ color: INK }}>
-                  Why Pedwal Tools
-                </h3>
-              </div>
-              <div className="flex flex-col gap-3 mt-3">
-                {WHY_POINTS.map(({ icon: Icon, title, note }) => (
-                  <div key={title} className="flex items-center gap-3">
-                    <div
-                      className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-white"
-                      style={{ background: STEEL }}
-                    >
-                      <Icon size={16} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold" style={{ color: INK }}>{title}</p>
-                      <p className="text-[11px]" style={{ color: MUTED }}>{note}</p>
-                    </div>
+                <div className="mt-6 border-t pt-5" style={{ borderColor: BORDER }}>
+                  <h3 className="text-sm font-bold" style={{ color: INK }}>Store at a glance</h3>
+                  <div className="grid grid-cols-2 gap-2.5 mt-3">
+                    {glanceStats.map((s) => (
+                      <div key={s.label} className="rounded-lg px-3 py-2.5" style={{ background: BG }}>
+                        <p className="text-xl font-extrabold leading-none" style={{ color: STEEL }}>{s.value}</p>
+                        <p className="text-[11px] mt-1" style={{ color: MUTED }}>{s.label}</p>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                </div>
+
+                <div className="mt-6 border-t pt-5" style={{ borderColor: BORDER }}>
+                  <div className="flex items-center gap-2">
+                    <span className="w-1 h-4 rounded-full" style={{ background: AMBER }} />
+                    <h3 className="text-sm font-bold" style={{ color: INK }}>Why Pedwal Tools</h3>
+                  </div>
+                  <div className="flex flex-col gap-3 mt-3">
+                    {WHY_POINTS.map(({ icon: Icon, title, note }) => (
+                      <div key={title} className="flex items-center gap-3">
+                        <div
+                          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-white"
+                          style={{ background: STEEL }}
+                        >
+                          <Icon size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold" style={{ color: INK }}>{title}</p>
+                          <p className="text-[11px]" style={{ color: MUTED }}>{note}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
           </aside>
 
-          {/* RESULTS */}
-          <div className="flex min-w-0 flex-col gap-6">
+          {/* RESULTS PANEL */}
+          <div className={`flex min-w-0 flex-col gap-3 ${PANEL_HEIGHT}`}>
             {/* Toolbar */}
-            <div className="flex flex-col gap-3 border-b pb-4" style={{ borderColor: BORDER }}>
+            <div className="flex shrink-0 flex-col gap-3">
               <div className="flex flex-col sm:flex-row gap-2.5">
                 {/* ========== ANIMATED SEARCH BAR ========== */}
                 <div className="relative flex-1">
@@ -1171,7 +1456,7 @@ const Card = () => {
                     onChange={(e) => setSearch(e.target.value)}
                     placeholder=""
                     aria-label="Search products"
-                    className="w-full rounded-xl pl-10 pr-9 py-2.5 text-sm outline-none transition relative z-10"
+                    className="search-input w-full rounded-xl pl-10 pr-9 py-2.5 text-sm outline-none transition relative z-10"
                     style={{
                       background: SURFACE,
                       border: `1px solid ${BORDER}`,
@@ -1218,7 +1503,7 @@ const Card = () => {
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
                   aria-label="Sort products"
-                  className="rounded-xl px-3.5 py-2.5 text-sm outline-none cursor-pointer sm:w-52"
+                  className="search-input rounded-xl px-3.5 py-2.5 text-sm outline-none cursor-pointer sm:w-52"
                   style={{
                     background: SURFACE,
                     border: `1px solid ${BORDER}`,
@@ -1291,109 +1576,153 @@ const Card = () => {
               )}
             </div>
 
-            {/* Grid / empty / error */}
-            {fetchError && products.length === 0 ? (
-              <div
-                className="py-14 px-4 flex flex-col justify-center items-center text-center rounded-xl border border-dashed"
-                style={{ background: SURFACE, borderColor: "#D6D9DD" }}
-              >
-                <Package size={52} style={{ color: "#C7CBCE" }} />
-                <h2 className="mt-4 text-xl font-bold" style={{ color: "#B4302F" }}>
-                  Products load nahi ho paye
-                </h2>
-                <p className="mt-2 text-sm max-w-md" style={{ color: MUTED }}>
-                  {fetchError}
-                </p>
-                <button
-                  type="button"
-                  onClick={fetchProducts}
-                  className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
-                  style={{ background: STEEL }}
-                >
-                  Dobara try karein
-                </button>
-              </div>
-            ) : products.length === 0 ? (
-              <div
-                className="py-14 px-4 flex flex-col justify-center items-center text-center rounded-xl border border-dashed"
-                style={{ background: SURFACE, borderColor: "#D6D9DD" }}
-              >
-                <Package size={52} style={{ color: "#C7CBCE" }} />
-                <h2 className="mt-4 text-xl font-bold" style={{ color: INK }}>
-                  Abhi koi product available nahi hai
-                </h2>
-                <p className="mt-2 text-sm max-w-md" style={{ color: MUTED }}>
-                  Server se khali list aayi hai. Admin se product add karein.
-                </p>
-                <button
-                  type="button"
-                  onClick={fetchProducts}
-                  className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
-                  style={{ background: STEEL }}
-                >
-                  Refresh
-                </button>
-              </div>
-            ) : filteredProducts.length === 0 ? (
-              <div
-                className="py-16 px-4 flex flex-col justify-center items-center text-center rounded-xl border border-dashed card-in"
-                style={{ background: SURFACE, borderColor: "#D6D9DD" }}
-              >
-                <Package size={52} style={{ color: "#C7CBCE" }} />
-                <h2 className="mt-4 text-lg font-bold" style={{ color: INK }}>
-                  Nothing matches those filters
-                </h2>
-                <p className="mt-2 text-sm max-w-sm" style={{ color: MUTED }}>
-                  Try a wider price range or fewer filters.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleClearFilters}
-                  className="mt-6 px-6 py-2.5 rounded-xl border font-semibold text-sm hover:bg-gray-50 active:scale-95 transition"
-                  style={{ borderColor: BORDER, color: INK }}
-                >
-                  Clear filters
-                </button>
-              </div>
-            ) : (
-              <div
-                key={resultKey}
-                data-slot="product-grid"
-                className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4"
-              >
-                {filteredProducts
-                  .slice(0, visibleProducts)
-                  .map((product, index) => renderProductCard(product, index))}
-              </div>
-            )}
+            {renderCompactSpotlight()}
 
-            {/* Bottom bar */}
+            {/* ========== SCROLLABLE PRODUCTS (sirf cards scroll hote hain) ========== */}
+            <div className="relative h-[72vh] lg:h-auto lg:min-h-0 lg:flex-1">
+              <div
+                ref={scrollRef}
+                onScroll={handleListScroll}
+                className="relative h-full overflow-y-auto products-scroll px-1.5 pt-2 pb-8"
+              >
+                {fetchError && products.length === 0 ? (
+                  <div
+                    className="py-14 px-4 flex flex-col justify-center items-center text-center rounded-2xl border border-dashed"
+                    style={{ background: SURFACE, borderColor: "#D6D9DD" }}
+                  >
+                    <Package size={52} style={{ color: "#C7CBCE" }} />
+                    <h2 className="mt-4 text-xl font-bold" style={{ color: "#B4302F" }}>
+                      Products load nahi ho paye
+                    </h2>
+                    <p className="mt-2 text-sm max-w-md" style={{ color: MUTED }}>
+                      {fetchError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={fetchProducts}
+                      className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
+                      style={{ background: STEEL }}
+                    >
+                      Dobara try karein
+                    </button>
+                  </div>
+                ) : products.length === 0 ? (
+                  <div
+                    className="py-14 px-4 flex flex-col justify-center items-center text-center rounded-2xl border border-dashed"
+                    style={{ background: SURFACE, borderColor: "#D6D9DD" }}
+                  >
+                    <Package size={52} style={{ color: "#C7CBCE" }} />
+                    <h2 className="mt-4 text-xl font-bold" style={{ color: INK }}>
+                      Abhi koi product available nahi hai
+                    </h2>
+                    <p className="mt-2 text-sm max-w-md" style={{ color: MUTED }}>
+                      Server se khali list aayi hai. Admin se product add karein.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={fetchProducts}
+                      className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
+                      style={{ background: STEEL }}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+                ) : filteredProducts.length === 0 ? (
+                  <div
+                    className="py-16 px-4 flex flex-col justify-center items-center text-center rounded-2xl border border-dashed card-in"
+                    style={{ background: SURFACE, borderColor: "#D6D9DD" }}
+                  >
+                    <Package size={52} style={{ color: "#C7CBCE" }} />
+                    <h2 className="mt-4 text-lg font-bold" style={{ color: INK }}>
+                      Nothing matches those filters
+                    </h2>
+                    <p className="mt-2 text-sm max-w-sm" style={{ color: MUTED }}>
+                      Try a wider price range or fewer filters.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleClearFilters}
+                      className="mt-6 px-6 py-2.5 rounded-xl border font-semibold text-sm hover:bg-gray-50 active:scale-95 transition"
+                      style={{ borderColor: BORDER, color: INK }}
+                    >
+                      Clear filters
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    key={resultKey}
+                    ref={gridRef}
+                    data-slot="product-grid"
+                    className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4"
+                  >
+                    {visibleList.map((product, index) =>
+                      renderProductCard(product, index, index === Math.min(activeIndex, visibleList.length - 1))
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Scroll edge fades */}
+              <div
+                className="pointer-events-none absolute inset-x-0 top-0 h-3 z-10"
+                style={{ background: "linear-gradient(to bottom, rgba(245,246,244,0.95), rgba(245,246,244,0))" }}
+              />
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-8 z-10"
+                style={{ background: "linear-gradient(to top, rgba(245,246,244,0.98), rgba(245,246,244,0))" }}
+              />
+
+              {/* Back to top (list ke andar) */}
+              <button
+                type="button"
+                aria-label="Scroll products to top"
+                onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
+                className={`absolute bottom-4 right-4 z-20 grid h-10 w-10 place-items-center rounded-full text-white shadow-lg transition-all duration-300 hover:brightness-110 ${showTop ? "scale-100 opacity-100" : "pointer-events-none scale-75 opacity-0"}`}
+                style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)` }}
+              >
+                <ArrowUp size={18} />
+              </button>
+            </div>
+
+            {/* ========== FIXED BOTTOM BAR: Load more yahin rehta hai ========== */}
             {hasResults && (
               <div
-                className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t pt-4"
-                style={{ borderColor: BORDER }}
+                className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-3 rounded-2xl px-4 py-3"
+                style={{ background: SURFACE, border: `1px solid ${BORDER}`, boxShadow: "0 10px 30px -18px rgba(23,48,62,0.35)" }}
               >
-                <p className="text-xs sm:text-sm" style={{ color: MUTED }}>
-                  Showing{" "}
-                  <span className="font-bold" style={{ color: INK }}>
-                    {Math.min(visibleProducts, filteredProducts.length)}
-                  </span>{" "}
-                  of{" "}
-                  <span className="font-bold" style={{ color: INK }}>
-                    {filteredProducts.length}
-                  </span>{" "}
-                  products
-                </p>
+                <div className="w-full sm:w-auto sm:min-w-[210px]">
+                  <p className="text-xs sm:text-sm" style={{ color: MUTED }}>
+                    Showing{" "}
+                    <span className="font-bold" style={{ color: INK }}>{shownCount}</span>{" "}
+                    of{" "}
+                    <span className="font-bold" style={{ color: INK }}>{filteredProducts.length}</span>{" "}
+                    products
+                  </p>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "#ECEEF0" }}>
+                    <div
+                      className="h-full rounded-full transition-all duration-700 ease-out"
+                      style={{ width: `${shownPct}%`, background: `linear-gradient(90deg, ${AMBER}, #D9381E)` }}
+                    />
+                  </div>
+                </div>
 
-                {filteredProducts.length > visibleProducts && (
+                {filteredProducts.length > visibleProducts ? (
                   <button
                     type="button"
-                    onClick={() => setVisibleProducts((p) => p + 12)}
-                    className="w-full sm:w-auto px-7 py-2.5 rounded-xl text-white font-semibold text-sm hover:opacity-90 active:scale-95 transition"
-                    style={{ background: STEEL }}
+                    onClick={handleLoadMore}
+                    className="load-btn relative w-full sm:w-auto overflow-hidden rounded-xl px-7 py-2.5 text-sm font-semibold text-white transition active:scale-95"
+                    style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)`, boxShadow: "0 10px 24px -10px rgba(23,48,62,0.7)" }}
                   >
-                    Load more products
+                    <span className="relative z-10 flex items-center justify-center gap-2">
+                      Load more products
+                      <ChevronsDown size={16} className="bounce-down" />
+                    </span>
                   </button>
+                ) : (
+                  <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "#1D7A43" }}>
+                    <Check size={14} />
+                    You have seen all products
+                  </p>
                 )}
               </div>
             )}
@@ -1470,31 +1799,157 @@ const Card = () => {
         .products-scroll::-webkit-scrollbar { width: 6px; }
         .products-scroll::-webkit-scrollbar-track { background: transparent; }
         .products-scroll::-webkit-scrollbar-thumb { background: #C7CBCE; border-radius: 9999px; }
+        .products-scroll::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
 
+        /* ---------- Search / sort focus ---------- */
+        .search-input:focus {
+          border-color: ${AMBER} !important;
+          box-shadow: 0 0 0 3px rgba(240,164,32,0.22);
+        }
+
+        /* ---------- Header ---------- */
+        @keyframes title-bar-grow { from { width: 0; } to { width: 56px; } }
+        .title-bar { width: 56px; animation: title-bar-grow 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        /* ---------- Product card ---------- */
         @keyframes card-in {
+          from { opacity: 0; transform: translateY(20px) scale(0.97); filter: blur(4px); }
+          to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        .card-in { animation: card-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+
+        .pcard {
+          position: relative;
+          transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+        }
+        .pcard:hover {
+          transform: translateY(-5px);
+          box-shadow: 0 22px 40px -16px rgba(23,48,62,0.35);
+        }
+        .pcard::before {
+          content: "";
+          position: absolute;
+          left: 0; right: 0; top: 0;
+          height: 3px;
+          z-index: 20;
+          background: linear-gradient(90deg, ${AMBER}, #D9381E);
+          transform: scaleX(0);
+          transform-origin: left;
+          transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .pcard:hover::before, .pcard.is-active::before { transform: scaleX(1); }
+        .pcard.is-active {
+          box-shadow: 0 0 0 2px rgba(240,164,32,0.85), 0 18px 36px -16px rgba(240,164,32,0.6);
+        }
+        .pcard.is-active:hover {
+          box-shadow: 0 0 0 2px rgba(240,164,32,0.85), 0 22px 40px -14px rgba(240,164,32,0.7);
+        }
+
+        /* Image par diagonal shine */
+        .shine::after {
+          content: "";
+          position: absolute;
+          top: 0; bottom: 0; left: 0;
+          width: 55%;
+          z-index: 5;
+          pointer-events: none;
+          background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.65) 50%, rgba(255,255,255,0) 100%);
+          transform: translateX(-130%) skewX(-18deg);
+        }
+        .pcard:hover .shine::after {
+          transform: translateX(260%) skewX(-18deg);
+          transition: transform 0.9s ease;
+        }
+
+        .buy-btn:hover svg { transform: translateX(3px); }
+
+        @keyframes added-pop {
+          0% { transform: scale(0) rotate(-30deg); }
+          70% { transform: scale(1.3) rotate(8deg); }
+          100% { transform: scale(1) rotate(0); }
+        }
+        .added-pop { animation: added-pop 0.4s ease-out; }
+
+        /* ---------- Spotlight ---------- */
+        @keyframes spot-in {
+          from { opacity: 0; transform: translateY(16px) scale(0.94); filter: blur(8px); }
+          to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+        }
+        .spot-in { animation: spot-in 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+
+        @keyframes spot-text {
           from { opacity: 0; transform: translateY(8px); }
           to { opacity: 1; transform: translateY(0); }
         }
-        .card-in { animation: card-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+        .spot-text { animation: spot-text 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 
+        .spot-thumb {
+          filter: blur(2.5px) grayscale(0.4);
+          opacity: 0.45;
+          transform: scale(0.92);
+          transition: filter 0.3s ease, opacity 0.3s ease, transform 0.3s ease;
+          cursor: pointer;
+        }
+        .spot-thumb:hover { filter: blur(0) grayscale(0); opacity: 0.95; transform: scale(1); }
+
+        .spot-link {
+          position: relative;
+          padding-bottom: 3px;
+          color: #fff;
+        }
+        .spot-link::after {
+          content: "";
+          position: absolute;
+          left: 0; right: 0; bottom: 0;
+          height: 2px;
+          background: ${AMBER};
+          transform-origin: left;
+          transition: transform 0.35s ease;
+        }
+        .spot-link:hover::after { transform: scaleX(0.4); }
+
+        /* ---------- Active filter chip ---------- */
         @keyframes chip-in {
           from { opacity: 0; transform: scale(0.95); }
           to { opacity: 1; transform: scale(1); }
         }
         .chip-in { animation: chip-in 0.2s ease-out; }
 
+        /* ---------- Load more button ---------- */
+        .load-btn::after {
+          content: "";
+          position: absolute;
+          top: 0; bottom: 0; left: 0;
+          width: 40%;
+          background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 100%);
+          transform: translateX(-150%) skewX(-18deg);
+          animation: load-sheen 2.8s ease-in-out infinite;
+        }
+        @keyframes load-sheen {
+          0% { transform: translateX(-150%) skewX(-18deg); }
+          55%, 100% { transform: translateX(350%) skewX(-18deg); }
+        }
+        .load-btn:hover { filter: brightness(1.12); }
+
+        @keyframes bounce-down {
+          0%, 100% { transform: translateY(-2px); }
+          50% { transform: translateY(3px); }
+        }
+        .bounce-down { animation: bounce-down 1.1s ease-in-out infinite; }
+
+        /* ---------- Mobile sheet ---------- */
         @keyframes sheet-up {
           from { transform: translateY(100%); }
           to { transform: translateY(0); }
         }
         .sheet-up { animation: sheet-up 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
-
         @keyframes sheet-fade {
           from { opacity: 0; }
           to { opacity: 1; }
         }
         .sheet-fade { animation: sheet-fade 0.25s ease-out; }
 
+        /* ---------- Discount badge shimmer ---------- */
         @keyframes shimmer-sweep {
           0% { background-position: -200% 0; }
           100% { background-position: 200% 0; }
@@ -1505,7 +1960,9 @@ const Card = () => {
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .card-in, .chip-in, .sheet-up, .sheet-fade { animation: none; }
+          .card-in, .chip-in, .sheet-up, .sheet-fade, .spot-in, .spot-text,
+          .title-bar, .load-btn::after, .bounce-down, .added-pop { animation: none; }
+          .pcard, .pcard:hover { transition: none; }
         }
       `}</style>
     </div>
