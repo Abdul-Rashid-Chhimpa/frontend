@@ -374,8 +374,8 @@ const Home = () => {
       <div className="w-full pt-16 sm:pt-20 pb-[76px] md:pb-0">
         {/* (Announcement bar + category links row REMOVED) */}
 
-        {/* ========== RUNNING MARQUEE ========== */}
-        <div className="w-full overflow-hidden py-3.5 sm:py-4 border-y shadow-inner relative z-10" style={{ background: COLOR.STEEL_DARK, borderColor: "rgba(255,255,255,0.1)" }}>
+        {/* ========== RUNNING MARQUEE (shorter height now) ========== */}
+        <div className="w-full overflow-hidden py-1.5 sm:py-2 border-y shadow-inner relative z-10" style={{ background: COLOR.STEEL_DARK, borderColor: "rgba(255,255,255,0.1)" }}>
           <div className="flex w-max animate-ticker">
             {[1, 2].map((groupKey) => (
               <div key={groupKey} className="flex items-center whitespace-nowrap gap-6 sm:gap-10 px-4">
@@ -394,12 +394,22 @@ const Home = () => {
         </div>
 
         {/* ========== DAYTAKE SCROLL HERO (FULL WIDTH) ==========
-            ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai */}
-        <section className="w-full" style={{ background: "#F5F7FA" }}>
+            ScrollReveal me wrap NAHI kiya: uska transform GSAP pin ko tod deta hai.
+            m-0/p-0 + CSS override (.daytake-full) taaki ticker ke baad koi gap na aaye. */}
+        <section className="w-full m-0 p-0" style={{ background: "#F5F7FA" }}>
           <div className="full-bleed daytake-full">
             <DaytakeLandingPage images={galleryImages} notes={galleryNotes} film={GALLERY_FILM_URL} />
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 px-4 py-6">
+            <button
+              type="button"
+              onClick={scrollToProducts}
+              className="px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition hover:-translate-y-0.5 cursor-pointer text-white"
+              style={{ background: COLOR.AMBER }}
+            >
+              <Package size={17} />
+              <span>Our Products</span>
+            </button>
             <button
               type="button"
               onClick={handleExplore3DProduct}
@@ -648,6 +658,9 @@ const Home = () => {
         .full-bleed > * { width: 100% !important; max-width: none !important; margin-left: 0 !important; margin-right: 0 !important; }
         .full-bleed img, .full-bleed video, .full-bleed canvas { max-width: 100%; }
         .daytake-full { overflow-x: clip; }
+        /* Kill any default top margin/padding the imported DaytakeLandingPage root
+           carries, so there's no visible gap right after the ticker strip. */
+        .daytake-full, .daytake-full > :first-child { margin-top: 0 !important; padding-top: 0 !important; }
         .lookbook-full { overflow: hidden; }
 
         @media (max-width: 767px) {
