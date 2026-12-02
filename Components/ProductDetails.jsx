@@ -1070,6 +1070,82 @@ const ProductDetails = () => {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
+      {/* ================= FULL-WIDTH BANNER (edge-to-edge, outside the padded container) ================= */}
+      <div
+        ref={rootRef}
+        className="pdx-hero"
+        style={{ "--t": TINTS[safeIndex % TINTS.length] }}
+      >
+        {imagesList.map((_, i) => (
+          <div
+            key={i}
+            className="pdx-bg"
+            data-on={i === safeIndex}
+            style={{ "--t": TINTS[i % TINTS.length] }}
+          />
+        ))}
+
+        <div className="max-w-7xl mx-auto">
+          <div
+            ref={stageRef}
+            className="pdx-stage"
+            onPointerDown={onStageDown}
+            onPointerMove={onStageMove}
+            onPointerUp={onStageUp}
+            onPointerCancel={onStageUp}
+          >
+            <div ref={wordRef} className="pdx-word">
+              {wordText}
+            </div>
+
+            <div ref={floatRef} className="pdx-float">
+              <div ref={tiltRef} className="pdx-tilt">
+                {imagesList.map((src, i) => (
+                  <img
+                    key={i}
+                    ref={(el) => (shoeRefs.current[i] = el)}
+                    src={src}
+                    alt={`${product.name} ${i + 1}`}
+                    className="pdx-shoe"
+                    draggable={false}
+                    onError={(e) => {
+                      e.target.src = "/no-image.png";
+                    }}
+                  />
+                ))}
+              </div>
+              <div ref={floorRef} className="pdx-floor" />
+            </div>
+
+            <div ref={sheenRef} className="pdx-sheen" />
+            <div ref={loupeRef} className="pdx-loupe">
+              <span ref={loupeImgRef} />
+            </div>
+
+            <span className="pdx-hint" data-seen={hintSeen}>
+              <span className="pdx-hint-fine">Hold to magnify · Click for full view</span>
+              <span className="pdx-hint-touch">Tap for full view</span>
+            </span>
+          </div>
+
+          {/* Thumbnails */}
+          {imagesList.length > 1 && (
+            <div className="flex gap-2 px-3 sm:px-6 lg:px-8 pb-4 overflow-x-auto">
+              {imagesList.map((img, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`pdx-thumb ${safeIndex === i ? "is-on" : ""}`}
+                  onClick={() => setSelectedImage(i)}
+                >
+                  <img src={img} alt="" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
         {/* Back button */}
         <button
@@ -1083,80 +1159,6 @@ const ProductDetails = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
           {/* ================= LEFT: IMAGES + DETAILS ================= */}
           <div className="lg:col-span-7 space-y-5">
-            {/* HERO IMAGE */}
-            <div
-              ref={rootRef}
-              className="pdx-hero"
-              style={{ "--t": TINTS[safeIndex % TINTS.length] }}
-            >
-              {imagesList.map((_, i) => (
-                <div
-                  key={i}
-                  className="pdx-bg"
-                  data-on={i === safeIndex}
-                  style={{ "--t": TINTS[i % TINTS.length] }}
-                />
-              ))}
-
-              <div
-                ref={stageRef}
-                className="pdx-stage"
-                onPointerDown={onStageDown}
-                onPointerMove={onStageMove}
-                onPointerUp={onStageUp}
-                onPointerCancel={onStageUp}
-              >
-                <div ref={wordRef} className="pdx-word">
-                  {wordText}
-                </div>
-
-                <div ref={floatRef} className="pdx-float">
-                  <div ref={tiltRef} className="pdx-tilt">
-                    {imagesList.map((src, i) => (
-                      <img
-                        key={i}
-                        ref={(el) => (shoeRefs.current[i] = el)}
-                        src={src}
-                        alt={`${product.name} ${i + 1}`}
-                        className="pdx-shoe"
-                        draggable={false}
-                        onError={(e) => {
-                          e.target.src = "/no-image.png";
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <div ref={floorRef} className="pdx-floor" />
-                </div>
-
-                <div ref={sheenRef} className="pdx-sheen" />
-                <div ref={loupeRef} className="pdx-loupe">
-                  <span ref={loupeImgRef} />
-                </div>
-
-                <span className="pdx-hint" data-seen={hintSeen}>
-                  <span className="pdx-hint-fine">Hold to magnify · Click for full view</span>
-                  <span className="pdx-hint-touch">Tap for full view</span>
-                </span>
-              </div>
-
-              {/* Thumbnails */}
-              {imagesList.length > 1 && (
-                <div className="flex gap-2 px-4 pb-4 overflow-x-auto">
-                  {imagesList.map((img, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      className={`pdx-thumb ${safeIndex === i ? "is-on" : ""}`}
-                      onClick={() => setSelectedImage(i)}
-                    >
-                      <img src={img} alt="" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
             {/* PRODUCT INFO CARD */}
             <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 space-y-4">
               <div className="flex items-start justify-between gap-3">
@@ -1750,9 +1752,9 @@ const ProductDetails = () => {
       <style>{`
         .pdx-hero {
           position: relative;
+          width: 100%;
           overflow: hidden;
           isolation: isolate;
-          border-radius: 1.5rem;
           background: #f6f7fb;
           -webkit-font-smoothing: antialiased;
         }
@@ -1780,7 +1782,8 @@ const ProductDetails = () => {
           font-weight: 800; letter-spacing: -0.04em; text-transform: uppercase;
           white-space: nowrap; line-height: 1; max-width: 100%; overflow: hidden;
           font-size: clamp(54px, 11vw, 140px);
-          color: color-mix(in oklab, var(--t, #6366f1) 24%, transparent);
+          color: var(--t, #6366f1);
+          opacity: 0.22;
           pointer-events: none;
         }
         .pdx-hero { --t: #6366f1; }
