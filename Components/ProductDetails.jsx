@@ -1355,175 +1355,175 @@ const ProductDetails = () => {
 
           {/* ================= RIGHT: ORDER SUMMARY (sticky) ================= */}
           <aside className="lg:col-span-5 min-w-0">
-  <div className="lg:sticky lg:top-24 space-y-5">
-    <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-      {/* Quantity selector */}
-      <div>
-        <div className="flex items-center justify-between mb-2.5">
-          <p className="text-sm font-medium text-gray-700">
-            Select Quantity
-          </p>
-          <span className="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
-            {quantity} units
-          </span>
-        </div>
+            <div className="lg:sticky lg:top-24 space-y-5">
+              <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
+                {/* Quantity selector */}
+                <div>
+                  <div className="flex items-center justify-between mb-2.5">
+                    <p className="text-sm font-medium text-gray-700">
+                      Select Quantity
+                    </p>
+                    <span className="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
+                      {quantity} units
+                    </span>
+                  </div>
 
-        <input
-          type="number"
-          min="1"
-          max={Math.max(1, maxStock)}
-          value={quantity}
-          disabled={isOutOfStock}
-          onChange={(e) => handleQuantityChange(e.target.value)}
-          className="w-full border-2 border-gray-200 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-base font-semibold text-center outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
-          placeholder="Enter quantity"
-        />
+                  <input
+                    type="number"
+                    min="1"
+                    max={Math.max(1, maxStock)}
+                    value={quantity}
+                    disabled={isOutOfStock}
+                    onChange={(e) => handleQuantityChange(e.target.value)}
+                    className="w-full border-2 border-gray-200 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-base font-semibold text-center outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
+                    placeholder="Enter quantity"
+                  />
 
-        {!isOutOfStock && (
-          <>
-            <input
-              type="range"
-              min="1"
-              max={Math.max(1, maxStock)}
-              value={quantity}
-              onChange={(e) => handleQuantityChange(e.target.value)}
-              className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-            />
+                  {!isOutOfStock && (
+                    <>
+                      <input
+                        type="range"
+                        min="1"
+                        max={Math.max(1, maxStock)}
+                        value={quantity}
+                        onChange={(e) => handleQuantityChange(e.target.value)}
+                        className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                      />
 
-            <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
-              {quickQtys.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setQuantity(q)}
-                  className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                    quantity === q
-                      ? "bg-indigo-600 text-white shadow"
-                      : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"
-                  }`}
-                >
-                  {q === maxStock ? `Max (${q})` : q}
-                </button>
-              ))}
+                      <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
+                        {quickQtys.map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => setQuantity(q)}
+                            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
+                              quantity === q
+                                ? "bg-indigo-600 text-white shadow"
+                                : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"
+                            }`}
+                          >
+                            {q === maxStock ? `Max (${q})` : q}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {isOutOfStock && (
+                    <p className="text-sm font-semibold text-red-600 mt-1">
+                      Out of stock — cannot add this product right now
+                    </p>
+                  )}
+                </div>
+
+                {/* TOTAL BREAKDOWN */}
+                <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2.5">
+                  {hasDiscount && (
+                    <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500">
+                      <span>
+                        Original (₹{originalUnitPrice} × {quantity})
+                      </span>
+                      <span className="line-through">
+                        ₹{totalOriginalPrice.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-center text-xs sm:text-sm text-gray-600">
+                    <span>
+                      {hasDiscount ? "After discount" : "Subtotal"} (₹{unitPrice} ×{" "}
+                      {quantity})
+                    </span>
+                    <span className="font-medium">
+                      ₹{totalPrice.toLocaleString()}
+                    </span>
+                  </div>
+
+                  {hasDiscount && totalSavings > 0 && (
+                    <div className="flex justify-between items-center text-xs sm:text-sm text-emerald-700 font-semibold">
+                      <span className="flex items-center gap-1">
+                        <Tag size={13} />
+                        You save ({discountPercent}% OFF)
+                      </span>
+                      <span>− ₹{totalSavings.toLocaleString()}</span>
+                    </div>
+                  )}
+
+                  {hasGst && (
+                    <div className="flex justify-between items-center text-xs sm:text-sm text-indigo-700">
+                      <span className="flex items-center gap-1">
+                        <Percent size={13} />
+                        GST ({gstPercent}%)
+                      </span>
+                      <span className="font-medium">
+                        + ₹{gstAmount.toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* TRANSPORT CHARGE - Animated Highlight */}
+                  <div className="relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-3 py-2.5">
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-200/40 to-transparent animate-shimmer" />
+                    <div className="relative flex justify-between items-center text-sm font-semibold text-amber-900">
+                      <span className="flex items-center gap-1.5">
+                        <Truck size={15} className="text-amber-600" />
+                        Transport Charge
+                        <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                          Qty based
+                        </span>
+                      </span>
+                      <span className="text-base font-bold text-amber-800 tabular-nums">
+                        {activeTransportCharge === 0
+                          ? "FREE"
+                          : `+ ₹${activeTransportCharge.toLocaleString()}`}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-indigo-200/60 pt-2.5 flex justify-between items-center">
+                    <span className="text-gray-800 font-bold text-sm sm:text-base">
+                      Grand Total
+                    </span>
+                    <RollingNumber
+                      value={grandTotal}
+                      className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* Availability — moved to bottom, right above the actions */}
+                <div className="mt-6 pt-5 border-t border-gray-100">
+                  <p className="font-semibold text-gray-800 mb-2 text-sm">
+                    Availability
+                  </p>
+                  <StockBattery stock={liveRemaining} capacity={batteryCapacity} />
+                  <div className="mt-1.5 space-y-0.5 text-xs">
+                    {alreadyInCart > 0 && (
+                      <p className="text-amber-600">
+                        Already in cart: {alreadyInCart} units
+                      </p>
+                    )}
+                    {quantity > 0 && maxStock > 0 && (
+                      <p className="text-indigo-600 font-medium">
+                        After adding {quantity}: {liveRemaining} units will remain
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* ACTIONS */}
+                <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mt-5">
+                  {renderCartButton("flex-1")}
+                  <button
+                    onClick={() => navigate("/cart")}
+                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm sm:text-base transition shadow-lg"
+                  >
+                    Go to Cart
+                  </button>
+                </div>
+              </div>
             </div>
-          </>
-        )}
-
-        {isOutOfStock && (
-          <p className="text-sm font-semibold text-red-600 mt-1">
-            Out of stock — cannot add this product right now
-          </p>
-        )}
-      </div>
-
-      {/* TOTAL BREAKDOWN */}
-      <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2.5">
-        {hasDiscount && (
-          <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500">
-            <span>
-              Original (₹{originalUnitPrice} × {quantity})
-            </span>
-            <span className="line-through">
-              ₹{totalOriginalPrice.toLocaleString()}
-            </span>
-          </div>
-        )}
-
-        <div className="flex justify-between items-center text-xs sm:text-sm text-gray-600">
-          <span>
-            {hasDiscount ? "After discount" : "Subtotal"} (₹{unitPrice} ×{" "}
-            {quantity})
-          </span>
-          <span className="font-medium">
-            ₹{totalPrice.toLocaleString()}
-          </span>
-        </div>
-
-        {hasDiscount && totalSavings > 0 && (
-          <div className="flex justify-between items-center text-xs sm:text-sm text-emerald-700 font-semibold">
-            <span className="flex items-center gap-1">
-              <Tag size={13} />
-              You save ({discountPercent}% OFF)
-            </span>
-            <span>− ₹{totalSavings.toLocaleString()}</span>
-          </div>
-        )}
-
-        {hasGst && (
-          <div className="flex justify-between items-center text-xs sm:text-sm text-indigo-700">
-            <span className="flex items-center gap-1">
-              <Percent size={13} />
-              GST ({gstPercent}%)
-            </span>
-            <span className="font-medium">
-              + ₹{gstAmount.toLocaleString()}
-            </span>
-          </div>
-        )}
-
-        {/* TRANSPORT CHARGE */}
-        <div className="relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-3 py-2.5">
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-200/40 to-transparent animate-shimmer" />
-          <div className="relative flex justify-between items-center text-sm font-semibold text-amber-900">
-            <span className="flex items-center gap-1.5">
-              <Truck size={15} className="text-amber-600" />
-              Transport Charge
-              <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
-                Qty based
-              </span>
-            </span>
-            <span className="text-base font-bold text-amber-800 tabular-nums">
-              {activeTransportCharge === 0
-                ? "FREE"
-                : `+ ₹${activeTransportCharge.toLocaleString()}`}
-            </span>
-          </div>
-        </div>
-
-        <div className="border-t border-indigo-200/60 pt-2.5 flex justify-between items-center">
-          <span className="text-gray-800 font-bold text-sm sm:text-base">
-            Grand Total
-          </span>
-          <RollingNumber
-            value={grandTotal}
-            className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums"
-          />
-        </div>
-      </div>
-
-      {/* Availability — moved to bottom */}
-      <div className="mt-6 pt-5 border-t border-gray-100">
-        <p className="font-semibold text-gray-800 mb-2 text-sm">
-          Availability
-        </p>
-        <StockBattery stock={liveRemaining} capacity={batteryCapacity} />
-        <div className="mt-1.5 space-y-0.5 text-xs">
-          {alreadyInCart > 0 && (
-            <p className="text-amber-600">
-              Already in cart: {alreadyInCart} units
-            </p>
-          )}
-          {quantity > 0 && maxStock > 0 && (
-            <p className="text-indigo-600 font-medium">
-              After adding {quantity}: {liveRemaining} units will remain
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* ACTIONS */}
-      <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mt-5">
-        {renderCartButton("flex-1")}
-        <button
-          onClick={() => navigate("/cart")}
-          className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm sm:text-base transition shadow-lg"
-        >
-          Go to Cart
-        </button>
-      </div>
-    </div>
-  </div>
-</aside>
+          </aside>
         </div>
 
         {/* =====================================================
@@ -1785,12 +1785,18 @@ const ProductDetails = () => {
 
         .pdx-float, .pdx-tilt { position: absolute; inset: 0; }
         .pdx-tilt { transform-style: preserve-3d; }
-    .pdx-shoe {
-  position: absolute; inset: 0;
-  width: 100%; height: 100%;
-  object-fit: cover;
-  mix-blend-mode: multiply;
-}
+
+        /* Full-width/full-bleed product image: fills the whole stage,
+           cropping slightly instead of leaving a boxed-in white area. */
+        .pdx-shoe {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          mix-blend-mode: multiply;
+        }
+
         .pdx-floor {
           position: absolute; left: 22%; right: 22%; bottom: 5%; height: 7%;
           border-radius: 50%;
