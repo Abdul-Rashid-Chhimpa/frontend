@@ -1783,12 +1783,12 @@ const ProductDetails = () => {
 
         .pdx-float, .pdx-tilt { position: absolute; inset: 0; }
         .pdx-tilt { transform-style: preserve-3d; }
-        .pdx-shoe {
-          position: absolute; left: 50%; top: 47%;
-          width: 82%; height: 78%; object-fit: contain;
-          translate: -50% -50%;
-          mix-blend-mode: multiply;
-        }
+      .pdx-shoe {
+  position: absolute; left: 50%; top: 50%;
+  width: 100%; height: 100%; object-fit: contain;
+  translate: -50% -50%;
+  mix-blend-mode: multiply;
+}
         .pdx-floor {
           position: absolute; left: 22%; right: 22%; bottom: 5%; height: 7%;
           border-radius: 50%;
