@@ -10,11 +10,13 @@ import {
   XCircle,
   Package,
   PackageOpen,
+  PackageCheck,
   Download,
   Trash2,
   Printer,
   Boxes,
   Lock,
+  FileText,
 } from "lucide-react";
 
 // ======================================================
@@ -52,20 +54,25 @@ const INVOICE_PREFIX = "PLC";
 const COMPANY_STATE = "rajasthan";
 
 // Shown on the invoice only when a product has no HSN code saved.
-// Set to "" (empty) if you prefer a "-" instead of a default code.
 const DEFAULT_HSN = ""; // empty = show "-" when product has no HSN in DB
 
-// Company logo – put file in public/ as pedwal-logo.png
+// Company logo – put file in public/
 const LOGO_SRC = "/logowithqoute.png";
 
 // ------------------------------------------------------
-// PAYMENT QR  (real UPI QR - PEDWAL LIFE CREATION, IDFC FIRST Bank)
+// TRANSPORTATION CHARGE SETTINGS
 // ------------------------------------------------------
-// The QR is embedded as an SVG so the printed invoice always shows it
-// sharply, with no extra image file to host.
-// UPI payload: upi://pay?pa=pedwallifecreation4u@idfcbank&pn=PEDWAL LIFE CREATION&cu=INR
-// To change the QR later, replace PAYMENT_QR_SRC with an image URL
-// (example: "/payment-qr.png") and update UPI_ID below.
+// Product ke database me jo field ho uska naam yahan list me hai.
+// Agar tumhare backend me naam alag hai to pickTransport() me add kar dena.
+//
+// false = transport charge product ka flat charge hai (qty se multiply nahi hoga)
+// true  = transport charge per unit hai (qty se multiply hoga)
+// ------------------------------------------------------
+
+const TRANSPORT_MULTIPLY_QTY = false;
+
+// ------------------------------------------------------
+// PAYMENT QR  (real UPI QR - PEDWAL LIFE CREATION, IDFC FIRST Bank)
 // ------------------------------------------------------
 
 const UPI_ID = "pedwallifecreation4u@idfcbank";
@@ -323,13 +330,6 @@ const formatDateTime = (value) => {
 // ======================================================
 // SERIAL INVOICE NUMBERS
 // ======================================================
-// Bill numbers are generated in serial order (0001, 0002, ...)
-// based on the order creation time of ALL orders in the system,
-// restarting each financial year (April - March).
-//
-// If your backend already stores an `invoiceNumber` on the order,
-// that value is used instead.
-// ======================================================
 
 const getFinancialYearLabel = (dateValue) => {
   const d = new Date(dateValue);
@@ -406,6 +406,180 @@ const getCustomerMobile = (user, order) =>
   order?.mobile ||
   order?.phone ||
   "N/A";
+
+// ======================================================
+// TRANSPORTATION CHARGE HELPERS
+// ======================================================
+
+const toPositiveNumber = (v) => {
+  const n = Number(v);
+  return isNaN(n) || n <= 0 ? 0 : n;
+};
+
+// Product / item object se transportation charge nikalo
+// (backend me jis naam se save ho, wo yahan list me hona chahiye)
+const pickTransport = (obj) => {
+  if (!obj || typeof obj !== "object") {
+    return 0;
+  }
+
+  return toPositiveNumber(
+    obj.transportationCharge ??
+      obj.transportationCharges ??
+      obj.transportCharge ??
+      obj.transportCharges ??
+      obj.transportation ??
+      obj.transportCost ??
+      obj.transport ??
+      0
+  );
+};
+
+// Ek item (line) ka total transport charge. 0 = nahi hai -> UI/invoice me "-"
+const getLineTransport = (item) => {
+  const base = toPositiveNumber(item?.transportCharge);
+
+  if (base === 0) {
+    return 0;
+  }
+
+  return TRANSPORT_MULTIPLY_QTY ? base * Number(item?.quantity || 1) : base;
+};
+
+const getOrderTransport = (order) =>
+  (order?.items || []).reduce((sum, it) => sum + getLineTransport(it), 0);
+
+// ======================================================
+// SHIPPING FEE
+// ======================================================
+
+const extractShippingFee = (order) => {
+  let fee = Number(
+    order.shippingCharge ??
+      order.deliveryFee ??
+      order.shippingCost ??
+      order.deliveryCharge ??
+      order.shippingAmount ??
+      order.delivery?.charge ??
+      0
+  );
+
+  // Item level delivery fee
+  if (fee === 0 && order.items && Array.isArray(order.items)) {
+    order.items.forEach((item) => {
+      fee += Number(
+        item.deliveryCharge ??
+          item.deliveryFee ??
+          item.shippingCharge ??
+          item.delivery?.charge ??
+          0
+      );
+    });
+  }
+
+  // Calculate difference
+  // (transportation charge alag se dikhta hai, isliye usse minus kiya
+  //  taaki shipping + transport double count na ho)
+  if (fee === 0 && order.totalAmount && order.items) {
+    const itemsSum = order.items.reduce(
+      (acc, item) =>
+        acc + Number(item.price || 0) * Number(item.quantity || 1),
+      0
+    );
+
+    const diff =
+      Number(order.totalAmount) - itemsSum - getOrderTransport(order);
+
+    if (diff > 0) {
+      fee = diff;
+    }
+  }
+
+  return fee;
+};
+
+// ======================================================
+// ORDER BREAKDOWN (receipt card ke totals ke liye)
+// ======================================================
+
+const getOrderBreakdown = (order) => {
+  const items = order.items || [];
+
+  const subtotal = items.reduce(
+    (acc, it) => acc + Number(it.price || 0) * Number(it.quantity || 1),
+    0
+  );
+
+  const gstTotal = items.reduce((acc, it) => {
+    const taxable = Number(it.price || 0) * Number(it.quantity || 1);
+    const rate = Number(it.gst || 0);
+    return acc + (rate > 0 ? (taxable * rate) / 100 : 0);
+  }, 0);
+
+  const shipping = extractShippingFee(order);
+  const transport = getOrderTransport(order);
+
+  const discount = Number(
+    order.discountAmount ?? order.discount ?? order.couponDiscount ?? 0
+  );
+
+  const total = Number(
+    order.totalAmount || subtotal + gstTotal + shipping + transport - discount
+  );
+
+  return { subtotal, gstTotal, shipping, transport, discount, total };
+};
+
+const inr = (n) =>
+  `₹${Number(n || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+
+// ======================================================
+// ADDRESS HELPERS
+// ======================================================
+
+const formatAddress = (value) => {
+  if (!value) {
+    return "";
+  }
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  if (typeof value === "object") {
+    return Object.values(value)
+      .filter((v) => v && typeof v !== "object")
+      .join(", ");
+  }
+
+  return "";
+};
+
+const getDeliveryNote = (order, status) => {
+  if (order.deliveryEstimate) {
+    return order.deliveryEstimate;
+  }
+
+  switch (status) {
+    case "Pending":
+      return "Waiting for admin confirmation";
+    case "Confirmed":
+      return "Order confirmed – your parcel is being prepared";
+    case "Shipped":
+      return "Your parcel is on the way";
+    case "Delivered": {
+      const d = formatDateTime(order.deliveredAt || order.statusUpdatedAt);
+      return d ? `Delivered on ${d}` : "Delivered";
+    }
+    case "Cancelled":
+      return "This order was cancelled";
+    default:
+      return "";
+  }
+};
 
 // ======================================================
 // STEP TIME
@@ -662,11 +836,12 @@ const MyOrders = () => {
       }
 
       // ------------------------------------------------
-      // PRODUCT GST MAP (used only for invoice)
+      // PRODUCT GST / HSN / TRANSPORT MAP
       // ------------------------------------------------
 
       let gstMap = {};
       let hsnMap = {};
+      let transportMap = {};
 
       try {
         const productRes = await axios.get(`${API_BASE}/api/products`);
@@ -680,6 +855,12 @@ const MyOrders = () => {
 
           if (prod.hsnCode && String(prod.hsnCode).trim()) {
             hsnMap[String(prod._id)] = String(prod.hsnCode).trim();
+          }
+
+          // Product ka transportation charge (database se)
+          const tr = pickTransport(prod);
+          if (tr > 0) {
+            transportMap[String(prod._id)] = tr;
           }
         });
       } catch (prodErr) {
@@ -717,7 +898,7 @@ const MyOrders = () => {
       });
 
       // ------------------------------------------------
-      // GST + STATUS + INVOICE NO
+      // GST + HSN + TRANSPORT + STATUS + INVOICE NO
       // ------------------------------------------------
 
       myOrders = myOrders.map((order) => {
@@ -747,10 +928,20 @@ const MyOrders = () => {
             (hsnMap[targetId] && String(hsnMap[targetId]).trim()) ||
             "";
 
+          // Transportation charge: pehle item, fir populated product, fir product list
+          // Nahi mila to 0 (UI/invoice me "-" dikhega)
+          const realTransport =
+            pickTransport(item) ||
+            pickTransport(
+              typeof item.productId === "object" ? item.productId : null
+            ) ||
+            (transportMap[targetId] ? transportMap[targetId] : 0);
+
           return {
             ...item,
             gst: finalGst,
             hsnCode: realHsn,
+            transportCharge: realTransport,
           };
         });
 
@@ -907,50 +1098,6 @@ const MyOrders = () => {
   };
 
   // ====================================================
-  // SHIPPING FEE
-  // ====================================================
-
-  const extractShippingFee = (order) => {
-    let fee = Number(
-      order.shippingCharge ??
-        order.deliveryFee ??
-        order.shippingCost ??
-        order.deliveryCharge ??
-        order.shippingAmount ??
-        order.delivery?.charge ??
-        0
-    );
-
-    // Item level delivery fee
-    if (fee === 0 && order.items && Array.isArray(order.items)) {
-      order.items.forEach((item) => {
-        fee += Number(
-          item.deliveryCharge ??
-            item.deliveryFee ??
-            item.shippingCharge ??
-            item.delivery?.charge ??
-            0
-        );
-      });
-    }
-
-    // Calculate difference
-    if (fee === 0 && order.totalAmount && order.items) {
-      const itemsSum = order.items.reduce(
-        (acc, item) =>
-          acc + Number(item.price || 0) * Number(item.quantity || 1),
-        0
-      );
-
-      if (Number(order.totalAmount) > itemsSum) {
-        fee = Number(order.totalAmount) - itemsSum;
-      }
-    }
-
-    return fee;
-  };
-
-  // ====================================================
   // INVOICE
   // ====================================================
 
@@ -1039,7 +1186,6 @@ const MyOrders = () => {
 
     const itemsList = order.items || [];
 
-    // Unique HSN codes of all products on this invoice (for the details box)
     // Per-product HSN from DB only; missing → "-"
     const hsnCodes = itemsList.map(
       (it) => (it.hsnCode || it.productId?.hsnCode || "").trim() || "-"
@@ -1053,6 +1199,7 @@ const MyOrders = () => {
     let totalCgst = 0;
     let totalSgst = 0;
     let totalIgst = 0;
+    let totalTransport = 0;
 
     const shippingFee = extractShippingFee(order);
 
@@ -1070,6 +1217,9 @@ const MyOrders = () => {
       const gstRate = Number(item.gst || 0);
 
       const taxAmt = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
+
+      // Is product ka transportation charge (nahi hai to 0 -> "-")
+      const transportAmt = getLineTransport(item);
 
       let cgstRate = 0;
       let sgstRate = 0;
@@ -1095,16 +1245,17 @@ const MyOrders = () => {
       totalCgst += cgstAmt;
       totalSgst += sgstAmt;
       totalIgst += igstAmt;
+      totalTransport += transportAmt;
 
-      const lineTotal = taxableValue + taxAmt;
+      const lineTotal = taxableValue + taxAmt + transportAmt;
 
       itemsTableRows += `
         <tr>
           <td style="text-align:center;">${i + 1}</td>
 
-          <td>${
+          <td>${escapeHtml(
             item.title || item.name || item.productId?.name || "Product Item"
-          }</td>
+          )}</td>
 
           <td style="text-align:center;">${
             (item.hsnCode || item.productId?.hsnCode || "").trim() || "-"
@@ -1126,6 +1277,8 @@ const MyOrders = () => {
 
           <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
           <td style="text-align:right;">${!isIntraState ? fmt(igstAmt) : "-"}</td>
+
+          <td style="text-align:right;">${transportAmt > 0 ? fmt(transportAmt) : "-"}</td>
 
           <td style="text-align:right;font-weight:bold;">${fmt(lineTotal)}</td>
         </tr>
@@ -1166,6 +1319,8 @@ const MyOrders = () => {
           <td style="text-align:center;">${!isIntraState ? "0%" : "-"}</td>
           <td style="text-align:right;">${!isIntraState ? "0.00" : "-"}</td>
 
+          <td style="text-align:right;">-</td>
+
           <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
         </tr>
       `;
@@ -1186,7 +1341,7 @@ const MyOrders = () => {
         <tr>
           <td>&nbsp;</td>
           <td></td><td></td><td></td><td></td><td></td><td></td>
-          <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
         </tr>
       `;
     }
@@ -1197,7 +1352,7 @@ const MyOrders = () => {
 
     const totalGstAmount = totalCgst + totalSgst + totalIgst;
 
-    const computedGrandTotal = totalTaxable + totalGstAmount;
+    const computedGrandTotal = totalTaxable + totalGstAmount + totalTransport;
 
     const finalGrandTotal = Number(order.totalAmount || computedGrandTotal);
 
@@ -1573,6 +1728,7 @@ const MyOrders = () => {
                 <th colspan="2">CGST</th>
                 <th colspan="2">SGST</th>
                 <th colspan="2">IGST</th>
+                <th rowspan="2">Transport Charge</th>
                 <th rowspan="2">Total</th>
               </tr>
 
@@ -1607,6 +1763,8 @@ const MyOrders = () => {
 
                 <td></td>
                 <td style="text-align:right;">${!isIntraState ? fmt(totalIgst) : "-"}</td>
+
+                <td style="text-align:right;">${totalTransport > 0 ? fmt(totalTransport) : "-"}</td>
 
                 <td style="text-align:right;">${fmt(finalGrandTotal)}</td>
 
@@ -1647,6 +1805,11 @@ const MyOrders = () => {
             </tr>
             `
             }
+
+            <tr>
+              <td style="font-weight:bold;">Total Transportation Charge</td>
+              <td>${totalTransport > 0 ? "Rs. " + fmt(totalTransport) : "-"}</td>
+            </tr>
 
             <tr>
               <td style="font-weight:bold;">
@@ -1874,7 +2037,8 @@ const MyOrders = () => {
           50% { box-shadow: 0 0 0 6px rgba(240, 164, 32, 0); }
         }
       `}</style>
-      <div className="max-w-5xl mx-auto space-y-6">
+
+      <div className="max-w-4xl mx-auto space-y-6">
         {/* PAGE HEADER */}
 
         <div className="flex justify-between items-center">
@@ -1937,7 +2101,7 @@ const MyOrders = () => {
         ) : (
           /* ORDERS */
 
-          <div className="space-y-5 sm:space-y-6">
+          <div className="space-y-6 sm:space-y-8">
             {orders.map((order) => {
               const displayStatus = normalizeStatus(order.status);
 
@@ -1950,53 +2114,125 @@ const MyOrders = () => {
               const casesCount = Number(order.casesNumber) || 0;
               const isCasesUnlocked = casesCount > 0;
 
-              const shippingFee = extractShippingFee(order);
+              const breakdown = getOrderBreakdown(order);
+
+              const deliveryAddress =
+                formatAddress(order.shippingAddress) ||
+                formatAddress(order.address) ||
+                user?.address ||
+                "N/A";
+
+              const billingAddress = user?.address || deliveryAddress;
+
+              const paidVia =
+                order.paymentMethod || order.paymentMode || order.payment || "";
+
+              const deliveryNote = getDeliveryNote(order, displayStatus);
 
               return (
                 <div
                   key={order._id}
-                  className="rounded-2xl overflow-hidden"
+                  className="rounded-3xl overflow-hidden"
                   style={{
                     background: PAPER,
                     border: `1px solid ${BORDER}`,
                   }}
                 >
-                  {/* HEADER */}
+                  {/* GRADIENT TOP BAR */}
 
                   <div
-                    className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="h-2.5 sm:h-4 w-full shrink-0"
                     style={{
-                      borderBottom: `1px solid ${BORDER}`,
+                      background:
+                        "linear-gradient(90deg, #2DD4BF 0%, #38BDF8 50%, #3B82F6 100%)",
                     }}
-                  >
-                    <div className="space-y-1.5">
-                      <div
-                        className="flex items-center gap-2 text-xs sm:text-sm"
-                        style={{
-                          color: MUTED,
-                        }}
-                      >
-                        <Hash size={13} />
+                  />
 
-                        <span className="font-mono">{order._id}</span>
+                  <div className="flex flex-col gap-6 sm:gap-8 p-5 sm:p-10">
+                    {/* TOP ROW : LOGO + STATUS BADGE + DELETE */}
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={LOGO_SRC}
+                          alt="Pedwal"
+                          className="w-9 h-9 sm:w-11 sm:h-11 object-contain flex-shrink-0"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+
+                        <span
+                          className="font-bold text-sm sm:text-base tracking-wide truncate"
+                          style={{ color: INK }}
+                        >
+                          PEDWAL LIFE CREATION
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-3 text-xs sm:text-sm flex-wrap">
-                        <span
-                          className="font-semibold font-mono"
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <div
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs sm:text-sm font-medium"
                           style={{
-                            color: INK,
+                            background: statusStyle.tint,
+                            color: statusStyle.text,
                           }}
                         >
-                          ₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}
+                          {statusStyle.icon}
+                          {displayStatus}
+                        </div>
+
+                        <button
+                          onClick={() => handleDeleteOrder(order._id)}
+                          disabled={deletingId === order._id}
+                          className="p-1.5 rounded-lg transition disabled:opacity-50"
+                          style={{
+                            color: "#B4302F",
+                          }}
+                          title="Remove order"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* TITLE BLOCK */}
+
+                    <div className="flex flex-col gap-3">
+                      <h2
+                        className="text-2xl sm:text-4xl font-semibold tracking-tight"
+                        style={{ color: INK }}
+                      >
+                        {displayStatus === "Cancelled"
+                          ? "Order Cancelled"
+                          : "Thanks For Your Order!"}
+                      </h2>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium font-mono"
+                          style={{ background: SURFACE_MUTED, color: INK }}
+                          title={order._id}
+                        >
+                          <Hash size={12} />
+                          Order: {String(order._id).slice(-8).toUpperCase()}
                         </span>
+
+                        {order.invoiceNo && (
+                          <span
+                            className="rounded-lg px-3 py-1 text-xs font-medium"
+                            style={{ background: SURFACE_MUTED, color: INK }}
+                          >
+                            Invoice: {order.invoiceNo}
+                          </span>
+                        )}
 
                         {order.createdAt && (
                           <span
-                            style={{
-                              color: MUTED,
-                            }}
+                            className="rounded-lg px-3 py-1 text-xs font-medium"
+                            style={{ background: SURFACE_MUTED, color: INK }}
                           >
+                            Date:{" "}
                             {new Date(order.createdAt).toLocaleDateString(
                               "en-IN",
                               {
@@ -2008,10 +2244,19 @@ const MyOrders = () => {
                           </span>
                         )}
 
+                        {paidVia && (
+                          <span
+                            className="rounded-lg px-3 py-1 text-xs font-medium"
+                            style={{ background: SURFACE_MUTED, color: INK }}
+                          >
+                            Paid Via {String(paidVia)}
+                          </span>
+                        )}
+
                         {/* Cases / Parcels – admin sets this */}
                         {isCasesUnlocked ? (
                           <span
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold"
                             style={{
                               background: "rgba(240, 164, 32, 0.15)",
                               color: AMBER_DARK,
@@ -2024,7 +2269,7 @@ const MyOrders = () => {
                           </span>
                         ) : (
                           <span
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold"
                             style={{
                               background: SURFACE_MUTED,
                               color: MUTED,
@@ -2036,222 +2281,377 @@ const MyOrders = () => {
                           </span>
                         )}
                       </div>
+
+                      {user?.email && (
+                        <p className="text-sm" style={{ color: MUTED }}>
+                          Order updates will be sent to{" "}
+                          <span style={{ color: STEEL, fontWeight: 600 }}>
+                            {user.email}
+                          </span>
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      {/* STATUS */}
+                    {/* STATUS STEPPER */}
 
-                      <div
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold"
-                        style={{
-                          background: statusStyle.tint,
+                    <div
+                      className="rounded-2xl"
+                      style={{
+                        background: "#FFFFFF",
+                        border: `1px solid ${BORDER}`,
+                      }}
+                    >
+                      <OrderStepper status={order.status} order={order} />
+                    </div>
 
-                          color: statusStyle.text,
-                        }}
+                    {/* ITEMS */}
+
+                    <div className="flex flex-col gap-3">
+                      <p
+                        className="text-xs font-medium"
+                        style={{ color: MUTED }}
                       >
-                        {statusStyle.icon}
+                        Your Items
+                      </p>
 
-                        {displayStatus}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {order.items?.map((item, index) => {
+                          const itemHsn =
+                            (
+                              item.hsnCode ||
+                              item.productId?.hsnCode ||
+                              ""
+                            ).trim() || "-";
+
+                          const lineTransport = getLineTransport(item);
+
+                          return (
+                            <div
+                              key={index}
+                              className="rounded-2xl p-3 flex flex-col gap-3"
+                              style={{
+                                background: "#FFFFFF",
+                                border: `1px solid ${BORDER}`,
+                              }}
+                            >
+                              {/* IMAGE */}
+
+                              <div
+                                className="h-32 w-full rounded-lg overflow-hidden flex items-center justify-center"
+                                style={{ background: SURFACE_MUTED }}
+                              >
+                                <img
+                                  src={
+                                    item.image ||
+                                    item.images?.[0] ||
+                                    item.productId?.images?.[0]
+                                  }
+                                  className="w-full h-full object-contain p-2"
+                                  alt={
+                                    item.title ||
+                                    item.name ||
+                                    item.productId?.name ||
+                                    "Product"
+                                  }
+                                />
+                              </div>
+
+                              {/* INFO */}
+
+                              <div className="flex flex-col gap-2">
+                                <div className="flex items-start justify-between gap-2 text-sm">
+                                  <div className="min-w-0 flex-1">
+                                    <p
+                                      className="truncate font-medium"
+                                      style={{ color: INK }}
+                                    >
+                                      {item.title ||
+                                        item.name ||
+                                        item.productId?.name ||
+                                        "Product"}
+                                    </p>
+
+                                    <p
+                                      className="truncate text-xs mt-0.5"
+                                      style={{ color: MUTED }}
+                                    >
+                                      HSN {itemHsn} · GST{" "}
+                                      {Number(item.gst || 0)}%
+                                    </p>
+                                  </div>
+
+                                  <p
+                                    className="shrink-0 font-semibold font-mono"
+                                    style={{ color: INK }}
+                                  >
+                                    {inr(
+                                      Number(item.price || 0) *
+                                        Number(item.quantity || 1)
+                                    )}
+                                  </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className="w-fit rounded px-2 py-0.5 text-xs"
+                                    style={{
+                                      background: SURFACE_MUTED,
+                                      color: MUTED,
+                                    }}
+                                  >
+                                    Qty {item.quantity} · ₹{item.price}/unit
+                                  </span>
+
+                                  {/* Transportation charge: nahi hai to "-" */}
+                                  <span
+                                    className="w-fit inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs"
+                                    style={{
+                                      background: STEEL_TINT,
+                                      color: STEEL,
+                                    }}
+                                  >
+                                    <Truck size={11} />
+                                    Transport:{" "}
+                                    {lineTransport > 0
+                                      ? inr(lineTransport)
+                                      : "-"}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-
-                      {/* DELETE */}
-
-                      <button
-                        onClick={() => handleDeleteOrder(order._id)}
-                        disabled={deletingId === order._id}
-                        className="p-1.5 rounded-lg transition disabled:opacity-50"
-                        style={{
-                          color: "#B4302F",
-                        }}
-                        title="Remove order"
-                      >
-                        <Trash2 size={16} />
-                      </button>
                     </div>
-                  </div>
 
-                  {/* STATUS STEPPER */}
+                    {/* ADDRESSES */}
 
-                  <div
-                    style={{
-                      borderBottom: `1px solid ${BORDER}`,
-                    }}
-                  >
-                    <OrderStepper status={order.status} order={order} />
-                  </div>
-
-                  {/* ITEMS */}
-
-                  <div className="px-4 sm:px-6 py-2">
-                    {order.items?.map((item, index) => (
+                    <div className="flex flex-col sm:flex-row gap-4">
                       <div
-                        key={index}
-                        className="flex gap-3 items-center py-3"
-                        style={
-                          index !== 0
-                            ? {
-                                borderTop: `1px solid ${BORDER}`,
-                              }
-                            : undefined
-                        }
+                        className="flex-1 rounded-2xl p-5 flex flex-col gap-3"
+                        style={{
+                          background: "#FFFFFF",
+                          border: `1px solid ${BORDER}`,
+                        }}
                       >
-                        {/* IMAGE */}
-
-                        <div
-                          className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
-                          style={{
-                            background: SURFACE_MUTED,
-                          }}
-                        >
-                          <img
-                            src={
-                              item.image ||
-                              item.images?.[0] ||
-                              item.productId?.images?.[0]
-                            }
-                            className="w-full h-full object-contain p-1.5"
-                            alt=""
-                          />
-                        </div>
-
-                        {/* PRODUCT INFO */}
-
-                        <div className="flex-1 min-w-0">
-                          <h3
-                            className="font-semibold text-sm truncate"
-                            style={{
-                              color: INK,
-                            }}
-                          >
-                            {item.title ||
-                              item.name ||
-                              item.productId?.name ||
-                              "Product"}
-                          </h3>
-
+                        <div className="flex items-center gap-2">
+                          <Truck size={16} style={{ color: INK }} />
                           <p
-                            className="text-xs mt-0.5"
-                            style={{
-                              color: MUTED,
-                            }}
+                            className="text-xs font-medium"
+                            style={{ color: INK }}
                           >
-                            Qty: {item.quantity} · ₹{item.price}/unit
-                            {" · "}
-                            HSN{" "}
-                            {(item.hsnCode || item.productId?.hsnCode || "").trim() ||
-                              "-"}
+                            Delivery Address
                           </p>
                         </div>
 
-                        {/* ITEM TOTAL */}
-
-                        <p
-                          className="font-bold text-sm font-mono flex-shrink-0"
-                          style={{
-                            color: INK,
-                          }}
-                        >
-                          ₹
-                          {(
-                            Number(item.price || 0) *
-                            Number(item.quantity || 1)
-                          ).toLocaleString("en-IN")}
-                        </p>
+                        <div className="flex flex-col gap-0.5 text-sm">
+                          <p className="font-semibold" style={{ color: INK }}>
+                            {user?.name || "Customer"}
+                          </p>
+                          <p style={{ color: MUTED }}>{deliveryAddress}</p>
+                        </div>
                       </div>
-                    ))}
-                  </div>
 
-                  {/* TEAR LINE */}
-
-                  <div className="px-4 sm:px-6">
-                    <TearLine />
-                  </div>
-
-                  {/* FOOTER */}
-
-                  <div className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    {/* TOTAL */}
-
-                    <div
-                      className="text-xs sm:text-sm"
-                      style={{
-                        color: MUTED,
-                      }}
-                    >
-                      {shippingFee > 0 && (
-                        <span>
-                          Delivery fee:{" "}
-                          <strong
-                            style={{
-                              color: INK,
-                            }}
-                          >
-                            ₹{shippingFee}
-                          </strong>
-                          {" · "}
-                        </span>
-                      )}
-
-                      <span
-                        className="font-bold"
+                      <div
+                        className="flex-1 rounded-2xl p-5 flex flex-col gap-3"
                         style={{
-                          color: AMBER_DARK,
+                          background: "#FFFFFF",
+                          border: `1px solid ${BORDER}`,
                         }}
                       >
-                        Grand total: ₹
-                        {Number(order.totalAmount || 0).toLocaleString("en-IN")}
-                      </span>
+                        <div className="flex items-center gap-2">
+                          <FileText size={16} style={{ color: INK }} />
+                          <p
+                            className="text-xs font-medium"
+                            style={{ color: INK }}
+                          >
+                            Billing Details
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col gap-0.5 text-sm">
+                          <p className="font-semibold" style={{ color: INK }}>
+                            {user?.name || "Customer"}
+                          </p>
+                          <p style={{ color: MUTED }}>{billingAddress}</p>
+                          {user?.gstin && (
+                            <p style={{ color: MUTED }}>GSTIN: {user.gstin}</p>
+                          )}
+                        </div>
+                      </div>
                     </div>
 
-                    {/* ACTIONS */}
+                    {/* TEAR LINE */}
 
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {/* BILL 1 – unlocks on admin order confirm */}
-                      <button
-                        onClick={() => handleDownloadInvoice(order, 1)}
-                        disabled={!isUnlocked}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
-                        style={{
-                          background: AMBER,
-                          color: "#1A1200",
-                        }}
-                        title={
-                          isUnlocked
-                            ? "Download / print invoice"
-                            : "Unlocks when admin confirms order"
-                        }
-                      >
-                        {!isUnlocked ? <Lock size={14} /> : <Download size={15} />}
-                        Bill 1
-                      </button>
+                    <div className="-mx-1">
+                      <TearLine />
+                    </div>
 
-                      {/* BILL 2 – unlocks only when admin sets cases number */}
-                      <button
-                        onClick={() => handleDownloadInvoice(order, 2)}
-                        disabled={!isUnlocked || !isCasesUnlocked}
-                        className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
-                        style={{
-                          background: isCasesUnlocked ? STEEL : SURFACE_MUTED,
-                          color: isCasesUnlocked ? "#FFFFFF" : MUTED,
-                        }}
-                        title={
-                          isCasesUnlocked
-                            ? "Parcel copy – same details + cases number"
-                            : "Locked until admin updates cases / parcel number"
-                        }
-                      >
-                        {!isCasesUnlocked ? (
-                          <Lock size={14} />
-                        ) : (
-                          <Printer size={15} />
-                        )}
-                        Bill 2
-                        {!isCasesUnlocked && (
-                          <span className="text-[10px] font-bold opacity-80">
-                            LOCKED
+                    {/* TOTALS */}
+
+                    <div
+                      className="rounded-2xl p-5 sm:p-6 flex flex-col gap-4"
+                      style={{
+                        background: "#FFFFFF",
+                        border: `1px solid ${BORDER}`,
+                      }}
+                    >
+                      <div className="flex flex-col gap-3 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span style={{ color: MUTED }}>Subtotal</span>
+                          <span className="font-mono" style={{ color: INK }}>
+                            {inr(breakdown.subtotal)}
                           </span>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span style={{ color: MUTED }}>
+                            Shipping &amp; Handling
+                          </span>
+                          <span className="font-mono" style={{ color: INK }}>
+                            {breakdown.shipping > 0
+                              ? inr(breakdown.shipping)
+                              : "-"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <span style={{ color: MUTED }}>
+                            Transportation Charge
+                          </span>
+                          <span className="font-mono" style={{ color: INK }}>
+                            {breakdown.transport > 0
+                              ? inr(breakdown.transport)
+                              : "-"}
+                          </span>
+                        </div>
+
+                        {breakdown.discount > 0 && (
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-1.5">
+                              <span style={{ color: MUTED }}>
+                                Discount Applied
+                              </span>
+                              {order.discountCode && (
+                                <span
+                                  className="rounded px-1.5 py-0.5 text-xs font-semibold"
+                                  style={{
+                                    background: "rgba(251,146,60,0.12)",
+                                    color: "#FB923C",
+                                  }}
+                                >
+                                  {order.discountCode}
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono" style={{ color: INK }}>
+                              -{inr(breakdown.discount)}
+                            </span>
+                          </div>
                         )}
-                      </button>
+
+                        <div className="flex items-center justify-between">
+                          <span style={{ color: MUTED }}>Estimated Tax (GST)</span>
+                          <span className="font-mono" style={{ color: INK }}>
+                            {breakdown.gstTotal > 0
+                              ? inr(breakdown.gstTotal)
+                              : "-"}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className="h-px w-full"
+                        style={{ background: BORDER }}
+                      />
+
+                      <div
+                        className="flex items-center justify-between"
+                        style={{ color: INK }}
+                      >
+                        <span className="text-base sm:text-lg font-semibold">
+                          Final Total
+                        </span>
+                        <span
+                          className="text-xl sm:text-2xl font-semibold font-mono"
+                          style={{ color: AMBER_DARK }}
+                        >
+                          {inr(breakdown.total)}
+                        </span>
+                      </div>
+
+                      {deliveryNote && (
+                        <div
+                          className="flex items-center gap-2 rounded-lg p-3"
+                          style={{
+                            background: SURFACE_MUTED,
+                            border: `1px solid ${BORDER}`,
+                          }}
+                        >
+                          <PackageCheck size={16} style={{ color: MUTED }} />
+                          <p
+                            className="text-xs font-medium"
+                            style={{ color: MUTED }}
+                          >
+                            {deliveryNote}
+                          </p>
+                        </div>
+                      )}
+
+                      {/* ACTIONS */}
+
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {/* BILL 1 – unlocks on admin order confirm */}
+                        <button
+                          onClick={() => handleDownloadInvoice(order, 1)}
+                          disabled={!isUnlocked}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          style={{
+                            background: AMBER,
+                            color: "#1A1200",
+                          }}
+                          title={
+                            isUnlocked
+                              ? "Download / print invoice"
+                              : "Unlocks when admin confirms order"
+                          }
+                        >
+                          {!isUnlocked ? (
+                            <Lock size={14} />
+                          ) : (
+                            <Download size={15} />
+                          )}
+                          Bill 1
+                        </button>
+
+                        {/* BILL 2 – unlocks only when admin sets cases number */}
+                        <button
+                          onClick={() => handleDownloadInvoice(order, 2)}
+                          disabled={!isUnlocked || !isCasesUnlocked}
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
+                          style={{
+                            background: isCasesUnlocked ? STEEL : SURFACE_MUTED,
+                            color: isCasesUnlocked ? "#FFFFFF" : MUTED,
+                          }}
+                          title={
+                            isCasesUnlocked
+                              ? "Parcel copy – same details + cases number"
+                              : "Locked until admin updates cases / parcel number"
+                          }
+                        >
+                          {!isCasesUnlocked ? (
+                            <Lock size={14} />
+                          ) : (
+                            <Printer size={15} />
+                          )}
+                          Bill 2
+                          {!isCasesUnlocked && (
+                            <span className="text-[10px] font-bold opacity-80">
+                              LOCKED
+                            </span>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
