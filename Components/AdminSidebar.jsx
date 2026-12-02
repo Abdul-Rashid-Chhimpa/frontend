@@ -1,5 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { cloneElement, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  animate,
+  motion,
+  useInView,
+  useMotionValue,
+  useMotionValueEvent,
+  useReducedMotion,
+  useTransform,
+  useVelocity,
+} from "framer-motion";
 import {
   LayoutDashboard,
   PackagePlus,
@@ -14,6 +24,8 @@ import {
   ShieldCheck,
   ReceiptText,
   ArrowUpRight,
+  ArrowLeft,
+  ArrowRight,
   Sun,
   Moon,
   Sparkles,
@@ -27,6 +39,731 @@ import {
   Mail,
   ChevronDown,
 } from "lucide-react";
+
+/* ==========================================================================
+   SPIN RING (3D rotating carousel) - config & helpers
+   --------------------------------------------------------------------------
+   Har module ek card hai jo ring par khada hai. Ring ek hi number
+   (ring position) se chalti hai, isliye autoplay, drag, arrows aur side card
+   par click - sab same value ko move karte hain.
+   Reduced motion me kuch bhi apne aap nahi ghoomta.
+   ========================================================================== */
+
+const DISPLAY = '"Albert Sans", ui-sans-serif, system-ui, sans-serif';
+const BODY = '"Manrope", ui-sans-serif, system-ui, sans-serif';
+const FONTS_URL =
+  "https://fonts.googleapis.com/css2?family=Manrope:wght@200;400;600&family=Albert+Sans:wght@200;400&display=swap";
+
+// Har card ke 4 muted tones (upar-light corner se neeche-deep corner tak)
+// + us card ki apni glow color. Index menus ke order se match karta hai.
+const CARD_THEMES = [
+  { tones: ["#b3cde0", "#7fa7c8", "#5384ad", "#3f6d94"], glow: "#7fa7c8" }, // Dashboard Overview
+  { tones: ["#f0d58a", "#e5b85a", "#cf9535", "#b5791f"], glow: "#e5b85a" }, // Hero Banners
+  { tones: ["#f4bba3", "#ef9270", "#e86f45", "#de5b33"], glow: "#ef9270" }, // 3D Studio
+  { tones: ["#dfc463", "#cbb96b", "#adb77c", "#b7c98c"], glow: "#cbb96b" }, // Add Product
+  { tones: ["#a9c0ee", "#7c9be0", "#5a79c9", "#435fa8"], glow: "#7c9be0" }, // Inventory
+  { tones: ["#cdb7ea", "#a98ad6", "#8664bd", "#6c4da0"], glow: "#a98ad6" }, // Update Products
+  { tones: ["#a9dcc4", "#6fc2a0", "#3f9f7b", "#2d7f61"], glow: "#6fc2a0" }, // Orders
+  { tones: ["#f2b6cf", "#e788b0", "#d15f90", "#b34876"], glow: "#e788b0" }, // Bills
+  { tones: ["#9edbd8", "#61bfbc", "#3a9e9d", "#2b7f80"], glow: "#61bfbc" }, // Users
+  { tones: ["#4b201b", "#6b2c20", "#903e24", "#b5572e"], glow: "#903e24" }, // Categories
+  { tones: ["#b4b8f0", "#8a90e0", "#656ccb", "#4c52ab"], glow: "#8a90e0" }, // Analytics
+  { tones: ["#9aa8b5", "#738494", "#566677", "#41505f"], glow: "#738494" }, // Settings
+];
+
+// Roshni (light) ke 5 alag andaaz - cards me cycle hote hain
+const LIGHTS = [
+  {
+    angle: 168,
+    glow: "linear-gradient(64deg, transparent 30%, rgba(255,255,255,0.18) 48%, transparent 64%)",
+  },
+  {
+    angle: 205,
+    glow: "linear-gradient(20deg, rgba(255,236,222,0.32) 0%, transparent 38%)",
+  },
+  {
+    angle: 180,
+    glow: "linear-gradient(180deg, transparent 52%, rgba(240,246,214,0.26) 78%, transparent 100%)",
+  },
+  {
+    angle: 145,
+    glow: "linear-gradient(325deg, rgba(232,140,82,0.36) 0%, transparent 46%)",
+  },
+  {
+    angle: 190,
+    glow: "linear-gradient(232deg, transparent 18%, rgba(230,236,206,0.2) 34%, transparent 50%)",
+  },
+];
+
+// Chhoti drawing jo card ke front me aane par chalti hai (sirf decoration)
+const DETAIL_KINDS = ["meter", "dial", "climb", "ticks", "dots"];
+
+// Crisp grain: noise ko threshold par kaat kar single light/dark specks
+const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><filter id='g' x='0' y='0'><feTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='discrete' tableValues='0 0 1 1'/><feFuncG type='discrete' tableValues='0 0 1 1'/><feFuncB type='discrete' tableValues='0 0 1 1'/><feFuncA type='discrete' tableValues='0 1 0 1'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(#g)'/></svg>"
+)}")`;
+
+/* ---- Ring path ------------------------------------------------------------
+   Front se doori a par card kahan khada hai (0 front, 1 pehla padosi,
+   2.5 peeche), aadhe card ke steps me. Sideways offset aur depth card-width
+   me hain. Catmull-Rom curve motion ko smooth rakhta hai. */
+const PATH = {
+  x: [0, 0.56, 1.02, 1.36, 1.62, 1.78],
+  z: [0, -0.28, -0.62, -1.0, -1.35, -1.6],
+  turn: [0, 34, 56, 72, 82, 88],
+  fade: [1, 1, 1, 0.97, 0.85, 0],
+  stretch: [1, 1, 1, 1.06, 1.18, 1.3],
+};
+
+function along(points, a) {
+  const u = Math.max(0, Math.min(points.length - 1, a * 2));
+  const i = Math.min(points.length - 2, Math.floor(u));
+  const t = u - i;
+  const p0 = points[Math.max(0, i - 1)];
+  const p1 = points[i];
+  const p2 = points[i + 1];
+  const p3 = points[Math.min(points.length - 1, i + 2)];
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return (
+    0.5 *
+    (2 * p1 +
+      (-p0 + p2) * t +
+      (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+      (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+  );
+}
+
+const wrap = (v, n) => ((v % n) + n) % n;
+// Tez dhakka, lamba settle
+const SPIN = [0.08, 0.82, 0.17, 1];
+
+/* ==========================================================================
+   MODULE RING (section jo menus ke saare cards ring par dikhata hai)
+   ========================================================================== */
+
+const ModuleRing = ({ items, isDark, isActive, onOpen }) => {
+  const reduce = !!useReducedMotion();
+  const n = items.length;
+  const stageRef = useRef(null);
+  const inView = useInView(stageRef, { amount: 0.4 });
+  const ring = useMotionValue(0);
+  const speed = useVelocity(ring);
+  const [front, setFront] = useState(0);
+  const [cardW, setCardW] = useState(260);
+  const [held, setHeld] = useState(false);
+  const run = useRef(null);
+  const drag = useRef({ on: false, x: 0, start: 0, moved: false });
+
+  const ink = isDark ? "#F3F4F6" : "#141416";
+  const muted = isDark ? "rgba(243,244,246,0.62)" : "rgba(20,20,22,0.56)";
+  const btnBg = isDark ? "rgba(255,255,255,0.08)" : "rgba(20,20,22,0.06)";
+  const btnBgHover = isDark ? "rgba(255,255,255,0.14)" : "rgba(20,20,22,0.1)";
+
+  useMotionValueEvent(ring, "change", (v) => {
+    const i = wrap(Math.round(v), n);
+    setFront((f) => (f === i ? f : i));
+  });
+
+  // Card ka size stage ke hisaab se - phone par same ring, chhoti
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const fit = () =>
+      setCardW(Math.round(Math.max(176, Math.min(300, el.clientWidth * 0.28))));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const go = (to) => {
+    run.current?.stop();
+    if (reduce) {
+      ring.set(to);
+      return;
+    }
+    run.current = animate(ring, to, { duration: 1.5, ease: SPIN });
+  };
+  const step = (d) => go(Math.round(ring.get()) + d);
+
+  // Autoplay: sirf jab dikh raha ho aur hold na ho (hover/drag par ruk jata hai)
+  useEffect(() => {
+    if (reduce || !inView || held) return;
+    const id = window.setInterval(() => go(Math.round(ring.get()) + 1), 3800);
+    return () => window.clearInterval(id);
+    // go sirf refs aur motion value padhta hai
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduce, inView, held]);
+
+  useEffect(() => () => run.current?.stop(), []);
+
+  const onDown = (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    run.current?.stop();
+    drag.current = { on: true, x: e.clientX, start: ring.get(), moved: false };
+    setHeld(true);
+  };
+  const onMove = (e) => {
+    const d = drag.current;
+    if (!d.on) return;
+    const dx = e.clientX - d.x;
+    if (Math.abs(dx) > 5 && !d.moved) {
+      d.moved = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* capture ke bina bhi drag chalta hai */
+      }
+    }
+    if (d.moved) ring.set(d.start - dx / (cardW * 1.1));
+  };
+  const onUp = () => {
+    const d = drag.current;
+    if (!d.on) return;
+    d.on = false;
+    setHeld(false);
+    if (!d.moved) return;
+    // Flick thoda aage jata hai, do cards se zyada nahi
+    const throwTo =
+      ring.get() + Math.max(-2, Math.min(2, ring.getVelocity() * 0.18));
+    run.current?.stop();
+    const target = Math.round(throwTo);
+    run.current = reduce
+      ? null
+      : animate(ring, target, { duration: 0.9, ease: [0.2, 0.8, 0.2, 1] });
+    if (reduce) ring.set(target);
+  };
+
+  // Card par click: side card -> front par aaye, front card -> portal khule
+  const pick = (i) => {
+    if (drag.current.moved) return;
+    const now = ring.get();
+    let d = wrap(i - Math.round(now), n);
+    if (d > n / 2) d -= n;
+    if (d === 0) {
+      onOpen(items[i]);
+      return;
+    }
+    go(Math.round(now) + d);
+  };
+
+  // Chips se: seedha us card ko front par lao (navigate nahi karta)
+  const focusOn = (i) => {
+    const now = ring.get();
+    let d = wrap(i - Math.round(now), n);
+    if (d > n / 2) d -= n;
+    if (d !== 0) go(Math.round(now) + d);
+  };
+
+  const current = items[front];
+  const cardH = Math.round(cardW * 1.25);
+
+  return (
+    <section
+      className="w-full overflow-hidden"
+      style={{
+        color: ink,
+        fontFamily: BODY,
+        "--srs-ink": ink,
+        "--srs-btn": btnBg,
+        "--srs-btn-hover": btnBgHover,
+      }}
+    >
+      <link rel="stylesheet" href={FONTS_URL} />
+      <style>{`
+        .srs-btn { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; background: var(--srs-btn); color: var(--srs-ink); transition: background-color 300ms; }
+        .srs-track { display: grid; width: 16px; height: 16px; overflow: hidden; }
+        .srs-btn:hover { background: var(--srs-btn-hover); }
+        .srs-btn:focus-visible { outline: 2px solid var(--srs-ink); outline-offset: 2px; }
+        .srs-btn .srs-a, .srs-btn .srs-b { grid-area: 1 / 1; transition: transform 460ms cubic-bezier(0.22,1,0.36,1); }
+        .srs-btn .srs-b { transform: translateX(var(--from)); }
+        .srs-btn:hover .srs-a { transform: translateX(var(--to)); }
+        .srs-btn:hover .srs-b { transform: translateX(0); }
+        .srs-stage:focus-visible { outline: 2px solid var(--srs-ink); outline-offset: 6px; border-radius: 16px; }
+        @media (prefers-reduced-motion: reduce) {
+          .srs-btn .srs-a, .srs-btn .srs-b { transition: none; }
+        }
+      `}</style>
+
+      {/* Section intro */}
+      <div className="grid gap-4 md:grid-cols-[1fr_1fr] md:items-end">
+        <div>
+          <p className="text-[13px]" style={{ color: muted }}>
+            Pedwal Management Suite · {items.length} modules
+          </p>
+          <h2
+            className="mt-2 max-w-[18ch] text-[1.9rem] leading-[1.05] tracking-[-0.03em] sm:text-5xl"
+            style={{ fontFamily: DISPLAY, fontWeight: 400 }}
+          >
+            Everything you manage, on one ring.
+          </h2>
+        </div>
+        <p
+          className="max-w-[44ch] text-[15px] leading-relaxed md:justify-self-end"
+          style={{ color: muted }}
+        >
+          Drag sideways, use the arrow keys or tap a side card to bring a module
+          to the front. Tap the front card to open it.
+        </p>
+      </div>
+
+      {/* Stage */}
+      <div
+        ref={stageRef}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Admin modules"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            step(1);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            step(-1);
+          } else if (e.key === "Enter") {
+            e.preventDefault();
+            onOpen(items[front]);
+          }
+        }}
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={onUp}
+        onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)}
+        onPointerLeave={(e) => {
+          if (e.pointerType === "mouse" && !drag.current.on) setHeld(false);
+        }}
+        className="srs-stage relative mx-auto mt-8 max-w-[1280px] cursor-grab select-none active:cursor-grabbing md:mt-10"
+        style={{
+          height: cardH + 140,
+          touchAction: "pan-y",
+          perspective: cardW * 3.4,
+        }}
+      >
+        {/* Do halki bands jo front card ka rang leti hain */}
+        {[0, 1].map((k) => (
+          <div
+            key={k}
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 h-24 w-[min(80%,820px)] -translate-x-1/2 transition-colors duration-1000"
+            style={{
+              top: k === 0 ? -8 : undefined,
+              bottom: k === 1 ? -8 : undefined,
+              color: CARD_THEMES[front % CARD_THEMES.length].glow,
+              background:
+                "radial-gradient(closest-side, color-mix(in srgb, currentColor 60%, transparent), transparent)",
+              opacity: isDark ? 0.28 : 0.16,
+            }}
+          />
+        ))}
+
+        <div
+          className="absolute left-1/2 top-1/2"
+          style={{ transformStyle: "preserve-3d", width: 0, height: 0 }}
+        >
+          {items.map((item, i) => (
+            <RingCard
+              key={item.title}
+              item={item}
+              index={i}
+              count={n}
+              theme={CARD_THEMES[i % CARD_THEMES.length]}
+              light={LIGHTS[i % LIGHTS.length]}
+              kind={DETAIL_KINDS[i % DETAIL_KINDS.length]}
+              ring={ring}
+              speed={speed}
+              width={cardW}
+              height={cardH}
+              onPick={() => pick(i)}
+              isFront={i === front}
+              isCurrentPage={isActive(item)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Counter + controls */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 md:mt-8">
+        <p className="min-w-0 text-[14px]" aria-live="polite">
+          <span className="tabular-nums" style={{ color: muted }}>
+            {String(front + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}
+          </span>
+          <span className="ml-4">
+            {current.title}
+            <span style={{ color: muted }}> · {current.badge}</span>
+          </span>
+        </p>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpen(current)}
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-[#E87A24] px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-[#d56c19]"
+          >
+            <span>Open Portal</span>
+            <ArrowUpRight size={14} />
+          </button>
+          <button
+            type="button"
+            className="srs-btn"
+            aria-label="Previous module"
+            onClick={() => step(-1)}
+            style={{ "--to": "-140%", "--from": "140%" }}
+          >
+            <span className="srs-track" aria-hidden>
+              <ArrowLeft className="srs-a h-4 w-4" strokeWidth={1.8} />
+              <ArrowLeft className="srs-b h-4 w-4" strokeWidth={1.8} />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="srs-btn"
+            aria-label="Next module"
+            onClick={() => step(1)}
+            style={{ "--to": "140%", "--from": "-140%" }}
+          >
+            <span className="srs-track" aria-hidden>
+              <ArrowRight className="srs-a h-4 w-4" strokeWidth={1.8} />
+              <ArrowRight className="srs-b h-4 w-4" strokeWidth={1.8} />
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Saare modules ek jagah (quick jump chips) */}
+      <div
+        className="mt-6 flex flex-wrap gap-2 border-t pt-5"
+        style={{ borderColor: isDark ? "rgba(255,255,255,0.1)" : "rgba(15,23,42,0.08)" }}
+        aria-label="All modules"
+      >
+        {items.map((item, i) => {
+          const selected = i === front;
+          return (
+            <button
+              key={item.title}
+              type="button"
+              onClick={() => focusOn(i)}
+              title={item.subtitle}
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
+                selected
+                  ? "border-[#E87A24] bg-[#E87A24]/15 text-[#E87A24]"
+                  : isDark
+                  ? "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              <span
+                className={`flex h-5 w-5 items-center justify-center rounded-md border ${item.accent}`}
+              >
+                {cloneElement(item.icon, { size: 12 })}
+              </span>
+              <span className="truncate">{item.title}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+};
+
+const RingCard = ({
+  item,
+  index,
+  count,
+  theme,
+  light,
+  kind,
+  ring,
+  speed,
+  width,
+  height,
+  onPick,
+  isFront,
+  isCurrentPage,
+}) => {
+  // Front se signed doori, wrap ki hui taaki har card chhota raasta le
+  const offset = useTransform(
+    ring,
+    (r) => wrap(index - r + count / 2, count) - count / 2
+  );
+  const transform = useTransform(offset, (q) => {
+    const a = Math.abs(q);
+    const s = q < 0 ? -1 : 1;
+    const x = s * along(PATH.x, a) * width;
+    const z = along(PATH.z, a) * width;
+    const turn = -s * along(PATH.turn, a);
+    const stretch = along(PATH.stretch, a);
+    return `translate(-50%, -50%) translate3d(${x.toFixed(2)}px, 0, ${z.toFixed(
+      2
+    )}px) rotateY(${turn.toFixed(2)}deg) scaleX(${stretch.toFixed(4)})`;
+  });
+  const opacity = useTransform(offset, (q) =>
+    Math.max(0, Math.min(1, along(PATH.fade, Math.abs(q))))
+  );
+  // Ring tez ho to sideways smear, kinaron par zyada
+  const filter = useTransform([offset, speed], ([q, v]) => {
+    const amount = Math.min(5, Math.abs(v) * (0.35 + Math.abs(q)) * 1.1);
+    return amount < 0.35 ? "none" : `blur(${amount.toFixed(2)}px)`;
+  });
+
+  // Out of focus photograph jaisa: 4 muted tones ki ek lambi run + apni roshni
+  const [top, upper, lower, bottom] = theme.tones;
+  const mesh = [
+    light.glow,
+    `linear-gradient(${light.angle}deg, ${top} 0%, ${upper} 34%, ${lower} 68%, ${bottom} 100%)`,
+  ].join(", ");
+
+  const bigWord = item.badge;
+  const bigSize =
+    width * (bigWord.length <= 5 ? 0.2 : bigWord.length <= 7 ? 0.17 : 0.145);
+  const iconSize = Math.max(16, Math.round(width * 0.075));
+
+  return (
+    <motion.article
+      onClick={onPick}
+      aria-hidden={!isFront}
+      aria-label={`${item.title} - ${item.subtitle}`}
+      className="absolute left-0 top-0 overflow-hidden rounded-[14px] text-white"
+      style={{
+        width,
+        height,
+        transform,
+        opacity,
+        filter,
+        backgroundImage: mesh,
+        backfaceVisibility: "hidden",
+        willChange: "transform",
+      }}
+    >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 mix-blend-overlay"
+        style={{
+          backgroundImage: GRAIN,
+          backgroundSize: "140px 140px",
+          opacity: 0.16,
+        }}
+      />
+
+      <div
+        className="relative flex h-full flex-col p-[7%]"
+        style={{ fontFamily: BODY }}
+      >
+        {/* Top: title + icon */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p
+              className="whitespace-pre-line font-semibold leading-snug text-white/95"
+              style={{ fontSize: Math.max(11, width * 0.052) }}
+            >
+              {item.title}
+            </p>
+            {isCurrentPage && (
+              <span
+                className="mt-1.5 inline-block rounded-full bg-white/25 px-2 py-0.5 font-semibold uppercase tracking-wider text-white"
+                style={{ fontSize: Math.max(8, width * 0.034) }}
+              >
+                Current page
+              </span>
+            )}
+          </div>
+          <span className="shrink-0 text-white/85">
+            {cloneElement(item.icon, {
+              size: iconSize,
+              strokeWidth: 1.6,
+              "aria-hidden": true,
+            })}
+          </span>
+        </div>
+
+        {/* Center: badge word + drawing */}
+        <div className="flex flex-1 flex-col items-center justify-center">
+          <p
+            className="leading-none tracking-[-0.04em] text-center"
+            style={{
+              fontFamily: DISPLAY,
+              fontWeight: 200,
+              fontSize: bigSize,
+              color: "#fff",
+            }}
+          >
+            {bigWord}
+          </p>
+          <DetailMark kind={kind} play={isFront} />
+        </div>
+
+        {/* Bottom: subtitle + open chip */}
+        <div className="flex items-end justify-between gap-2">
+          <p
+            className="leading-snug text-white/85"
+            style={{ fontSize: Math.max(10, width * 0.044) }}
+          >
+            {item.subtitle}
+          </p>
+          <span
+            className="grid shrink-0 place-items-center rounded-lg bg-white/20"
+            style={{ width: iconSize + 8, height: iconSize + 8 }}
+            title="Open Portal"
+          >
+            <ArrowUpRight size={Math.max(12, iconSize - 4)} aria-hidden />
+          </span>
+        </div>
+      </div>
+    </motion.article>
+  );
+};
+
+// Number ke neeche ek chhoti drawing. Card front me aate hi chalti hai,
+// jaate hi rest karti hai. (Sirf decoration)
+const DetailMark = ({ kind, play }) => {
+  const reduce = !!useReducedMotion();
+  const on = play || reduce;
+  const ease = [0.22, 1, 0.36, 1];
+  const t = (delay, duration = 0.5) =>
+    reduce ? { duration: 0 } : { duration, ease, delay: on ? delay : 0 };
+  const FAINT = "rgba(255,255,255,0.22)";
+  const common = {
+    className: "mt-4 h-8 w-[70%] overflow-visible",
+    viewBox: "0 0 160 32",
+    "aria-hidden": true,
+  };
+
+  if (kind === "meter") {
+    return (
+      <svg {...common}>
+        {Array.from({ length: 18 }, (_, i) => (
+          <g key={i}>
+            <rect x={i * 9} y={10} width={6} height={12} rx={1.5} fill={FAINT} />
+            {i < 14 && (
+              <motion.rect
+                x={i * 9}
+                y={10}
+                width={6}
+                height={12}
+                rx={1.5}
+                fill="#fff"
+                initial={false}
+                animate={{ opacity: on ? 1 : 0 }}
+                transition={t(0.25 + i * 0.045, 0.3)}
+              />
+            )}
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (kind === "dial") {
+    return (
+      <svg {...common}>
+        <path
+          d="M52 31 A28 28 0 0 1 108 31"
+          fill="none"
+          stroke={FAINT}
+          strokeWidth={3}
+          strokeLinecap="round"
+        />
+        <motion.path
+          d="M52 31 A28 28 0 0 1 94.4 7"
+          fill="none"
+          stroke="#fff"
+          strokeWidth={3}
+          strokeLinecap="round"
+          initial={false}
+          animate={{ pathLength: on ? 1 : 0, opacity: on ? 1 : 0 }}
+          transition={t(0.3, 1.1)}
+        />
+      </svg>
+    );
+  }
+  if (kind === "climb") {
+    return (
+      <svg {...common}>
+        <path
+          d="M4 28 C 40 26, 70 8, 112 6 S 150 4, 156 4"
+          fill="none"
+          stroke={FAINT}
+          strokeWidth={2}
+        />
+        <motion.path
+          d="M4 28 C 40 26, 70 8, 112 6"
+          fill="none"
+          stroke="#fff"
+          strokeWidth={2.4}
+          strokeLinecap="round"
+          initial={false}
+          animate={{ pathLength: on ? 1 : 0, opacity: on ? 1 : 0 }}
+          transition={t(0.3, 1)}
+        />
+        <motion.circle
+          cx={112}
+          cy={6}
+          r={3.2}
+          fill="#fff"
+          initial={false}
+          animate={{ scale: on ? 1 : 0 }}
+          style={{ transformOrigin: "112px 6px" }}
+          transition={t(1.2, 0.35)}
+        />
+      </svg>
+    );
+  }
+  if (kind === "ticks") {
+    return (
+      <svg {...common}>
+        {Array.from({ length: 32 }, (_, i) => {
+          const h = 6 + 16 * Math.abs(Math.sin(i * 0.42) * Math.cos(i * 0.17));
+          return (
+            <motion.rect
+              key={i}
+              x={i * 5}
+              y={16 - h / 2}
+              width={1.6}
+              height={h}
+              fill={i === 20 ? "#fff" : "rgba(255,255,255,0.45)"}
+              style={{ transformOrigin: `${i * 5 + 0.8}px 16px` }}
+              initial={false}
+              animate={{ scaleY: on ? 1 : 0.15 }}
+              transition={t(0.2 + i * 0.025, 0.45)}
+            />
+          );
+        })}
+      </svg>
+    );
+  }
+  // dots
+  return (
+    <svg {...common}>
+      {Array.from({ length: 20 }, (_, i) => (
+        <g key={i}>
+          <circle
+            cx={6 + (i % 10) * 16.5}
+            cy={i < 10 ? 9 : 23}
+            r={2.6}
+            fill={FAINT}
+          />
+          {i < 5 && (
+            <motion.circle
+              cx={6 + (i % 10) * 16.5}
+              cy={9}
+              r={2.6}
+              fill="#fff"
+              style={{ transformOrigin: `${6 + i * 16.5}px 9px` }}
+              initial={false}
+              animate={{ scale: on ? 1 : 0 }}
+              transition={t(0.3 + i * 0.12, 0.35)}
+            />
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+};
+
+/* ==========================================================================
+   ADMIN DASHBOARD
+   ========================================================================== */
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -187,6 +924,11 @@ const AdminDashboard = () => {
     localStorage.removeItem("cart");
     localStorage.removeItem("tokenExpiry");
     navigate("/login", { replace: true });
+  };
+
+  // Ring ke card / "Open Portal" button se module kholne ke liye
+  const openModule = (item) => {
+    navigate(item.path);
   };
 
   const primarySidebarItems = menus.filter(
@@ -521,78 +1263,13 @@ const AdminDashboard = () => {
             </div>
           </div>
 
-          {/* Module Cards Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
-            {menus.map((item) => {
-              const active = isMenuActive(item);
-              return (
-                <Link
-                  key={item.title}
-                  to={item.path}
-                  className={`group rounded-xl border p-5 flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 ${
-                    isDark
-                      ? "bg-[#131B29] border-white/10 hover:border-[#E87A24]/60"
-                      : "bg-white border-slate-200/90 hover:border-[#1B2D3C]/40 hover:shadow-md"
-                  } ${active ? "ring-2 ring-[#E87A24]/50" : ""}`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-5">
-                      <div
-                        className={`w-11 h-11 rounded-lg border flex items-center justify-center transition-transform duration-200 group-hover:scale-105 ${item.accent}`}
-                      >
-                        {item.icon}
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md border ${
-                          isDark
-                            ? "bg-white/5 text-slate-300 border-white/10"
-                            : "bg-slate-100 text-slate-600 border-slate-200"
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    </div>
-
-                    <h2
-                      className={`text-sm sm:text-base font-bold transition-colors ${
-                        isDark
-                          ? "text-white group-hover:text-amber-300"
-                          : "text-slate-900 group-hover:text-[#1B2D3C]"
-                      }`}
-                    >
-                      {item.title}
-                    </h2>
-                    <p
-                      className={`text-xs mt-1 leading-relaxed ${
-                        isDark ? "text-slate-400" : "text-slate-500"
-                      }`}
-                    >
-                      {item.subtitle}
-                    </p>
-                  </div>
-
-                  <div
-                    className={`mt-5 pt-3.5 border-t flex items-center justify-between text-xs font-semibold ${
-                      isDark
-                        ? "border-white/10 text-slate-300"
-                        : "border-slate-100 text-slate-600"
-                    }`}
-                  >
-                    <span>Open Portal</span>
-                    <span
-                      className={`p-1.5 rounded-lg border transition-colors ${
-                        isDark
-                          ? "bg-white/5 border-white/10 group-hover:bg-[#E87A24] group-hover:text-white group-hover:border-[#E87A24]"
-                          : "bg-slate-50 border-slate-200 group-hover:bg-[#1B2D3C] group-hover:text-white group-hover:border-[#1B2D3C]"
-                      }`}
-                    >
-                      <ArrowUpRight size={14} />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+          {/* ================= MODULE RING (3D carousel) ================= */}
+          <ModuleRing
+            items={menus}
+            isDark={isDark}
+            isActive={isMenuActive}
+            onOpen={openModule}
+          />
 
           {/* Footer */}
           <footer
