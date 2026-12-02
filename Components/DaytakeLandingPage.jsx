@@ -3,6 +3,7 @@ import {
   Aperture, ArrowDown, ArrowRight, ArrowUpRight, BadgeCheck, Check,
   Crop, Download, Focus, Heart, Image as ImageIcon, MapPin,
   MessageCircle, Moon, Pause, Play, Shapes, ShieldCheck, Sparkles, Sun, Users, X,
+  Package,
 } from "lucide-react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -152,6 +153,8 @@ const pageStyles = `
 .daytake-header nav { display: flex; align-items: center; gap: 32px; font-size: .78rem; font-weight: 700; }
 .daytake-header nav a { min-height: 44px; display: grid; align-items: center; }
 .daytake-header nav a:hover, .daytake-footer nav a:hover { color: var(--blue); }
+.daytake-nav-cta { display: inline-flex !important; align-items: center; gap: 6px; color: var(--accent) !important; }
+.daytake-nav-cta svg { width: 14px; height: 14px; }
 .daytake-header .preview-icon-button { width: 36px; height: 36px; min-height: 44px; min-width: 44px; border: 0; background: transparent; }
 .daytake-hero {
   position: relative; isolation: isolate; display: flex; align-items: center;
@@ -537,6 +540,13 @@ export function DaytakeLandingPage({ images, film, notes }) {
   const library = useRef(null);
   const counter = useRef(null);
 
+  // "Our Products" nav link: scrolls (smoothly) to the #products-section
+  // that lives on the parent Home page, outside this component.
+  const scrollToOurProducts = (event) => {
+    event.preventDefault();
+    document.getElementById("products-section")?.scrollIntoView({ behavior: "smooth" });
+  };
+
   useGSAP(() => {
     const media = gsap.matchMedia();
     media.add({
@@ -821,6 +831,9 @@ export function DaytakeLandingPage({ images, film, notes }) {
         <a className="daytake-logo" href="#top"><Aperture aria-hidden="true" />Pedwal</a>
         <nav aria-label="Main navigation">
           <a href="#about">About</a><a href="#library">Collection</a><a href="#portraits">Range</a>
+          <a href="#products-section" className="daytake-nav-cta" onClick={scrollToOurProducts}>
+            <Package aria-hidden="true" />Our Products
+          </a>
         </nav>
         <ThemeToggle {...theme} />
       </header>
@@ -980,7 +993,10 @@ export function DaytakeLandingPage({ images, film, notes }) {
       </main>
       <footer className="daytake-footer daytake-wrap">
         <div><a className="daytake-logo" href="#top"><Aperture aria-hidden="true" />Pedwal</a><p>Engineered for excellence.</p></div>
-        <nav aria-label="Footer navigation"><a href="#about">About</a><a href="#library">Collection</a><a href="#portraits">Range</a></nav>
+        <nav aria-label="Footer navigation">
+          <a href="#about">About</a><a href="#library">Collection</a><a href="#portraits">Range</a>
+          <a href="#products-section" onClick={scrollToOurProducts}>Our Products</a>
+        </nav>
       </footer>
       {selected && (
         <PreviewDialog label={selected.title} onClose={() => setSelected(null)}>
