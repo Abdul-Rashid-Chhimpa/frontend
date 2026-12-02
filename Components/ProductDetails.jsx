@@ -1762,11 +1762,13 @@ const ProductDetails = () => {
           position: absolute; inset: 0; z-index: -1; opacity: 0;
           transition: opacity 0.8s ease; pointer-events: none;
           background:
-            radial-gradient(48% 62% at calc(50% + var(--mx, 0%)) calc(52% + var(--my, 0%)),
-              color-mix(in oklab, var(--t) 38%, transparent), transparent 72%),
-            color-mix(in oklab, var(--t) 11%, #f6f7fb);
+            radial-gradient(60% 72% at calc(50% + var(--mx, 0%)) calc(52% + var(--my, 0%)),
+              var(--t), transparent 70%),
+            #f6f7fb;
         }
-        .pdx-bg[data-on="true"] { opacity: 1; }
+        /* opacity does the "tint strength" job that color-mix() would have,
+           without depending on a CSS function some browsers don't support */
+        .pdx-bg[data-on="true"] { opacity: 0.55; }
 
         .pdx-stage { position: relative; height: 300px; touch-action: pan-y; user-select: none; }
         @media (min-width: 640px) { .pdx-stage { height: 400px; } }
@@ -1786,14 +1788,15 @@ const ProductDetails = () => {
         .pdx-float, .pdx-tilt { position: absolute; inset: 0; }
         .pdx-tilt { transform-style: preserve-3d; }
 
-        /* Full-width/full-bleed product image: fills the whole stage,
-           cropping slightly instead of leaving a boxed-in white area. */
+        /* Product image scaled to fill the banner's width/height while
+           staying fully visible (no cropping); the white photo background
+           blends into the colored tint behind it via multiply. */
         .pdx-shoe {
           position: absolute;
           inset: 0;
           width: 100%;
           height: 100%;
-          object-fit: cover;
+          object-fit: contain;
           mix-blend-mode: multiply;
         }
 
