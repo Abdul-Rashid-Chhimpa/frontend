@@ -1770,9 +1770,9 @@ const ProductDetails = () => {
            without depending on a CSS function some browsers don't support */
         .pdx-bg[data-on="true"] { opacity: 0.55; }
 
-        .pdx-stage { position: relative; height: 300px; touch-action: pan-y; user-select: none; }
-        @media (min-width: 640px) { .pdx-stage { height: 400px; } }
-        @media (min-width: 1024px) { .pdx-stage { height: 520px; } }
+        .pdx-stage { position: relative; height: 420px; touch-action: pan-y; user-select: none; }
+        @media (min-width: 640px) { .pdx-stage { height: 460px; } }
+        @media (min-width: 1024px) { .pdx-stage { height: 560px; } }
         @media (pointer: fine) { .pdx-stage { cursor: zoom-in; } }
 
         .pdx-word {
