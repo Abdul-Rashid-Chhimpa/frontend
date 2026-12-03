@@ -27,8 +27,8 @@ import {
   ArrowUp,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
-// NEW: ProductRevealCard (dark layout wala card)
-import { ProductRevealCard } from "../Components/ProductRevealCard";
+// NEW: ProductRevealCard (hover par details reveal hone wala card)
+import { ProductRevealCard } from "@/components/ui/product-reveal-card";
 
 // ======================================================
 // CONFIG
@@ -85,7 +85,7 @@ const PAGE_SIZE = 9;
 
 // Full-width grid: fixed column breakpoints ki jagah auto-fill use kar rahe hain
 // taaki bade screens par side mein khaali jagah na bache, jitni width utne columns
-const GRID_MIN_CARD_WIDTH = 190; // px (dark card ko thodi zyada width chahiye)
+const GRID_MIN_CARD_WIDTH = 150; // px
 
 // NEW: favorites (heart button) browser me yaad rakhne ki key
 const FAVORITES_KEY = "favoriteProducts";
@@ -1132,7 +1132,7 @@ const Card = () => {
   };
 
   // ======================================================
-  // PRODUCT CARD (NEW: dark ProductRevealCard)
+  // PRODUCT CARD (NEW: ProductRevealCard - hover par details reveal)
   // ======================================================
   const renderProductCard = (product, productIndex, isActive) => {
     const basePrice = getLowestPrice(product);
@@ -1154,8 +1154,7 @@ const Card = () => {
         (p) => p.variantGroup === product.variantGroup && p._id !== product._id
       ).length > 0;
 
-    // Chips: brand / material / category (duplicate hata kar)
-    const chips = [...new Set([product.brand, product.material, product.category].filter(Boolean))];
+    const metaLine = [product.brand, product.material].filter(Boolean).join(" · ");
 
     // Add button ki state
     const addStatus = !inStock
@@ -1166,13 +1165,28 @@ const Card = () => {
       ? "added"
       : "idle";
 
-    // Limit message + varieties button (card ke neeche)
+    // Hover overlay me dikhne wale 2 feature boxes
+    const features = [
+      product.brand && { title: product.brand, note: "Brand" },
+      product.material && { title: product.material, note: "Material" },
+      product.category && { title: product.category, note: "Category" },
+    ].filter(Boolean);
+    const overlayFeatures =
+      features.length >= 2
+        ? features.slice(0, 2)
+        : [
+            ...features,
+            { title: "Quality", note: "Guaranteed" },
+            { title: "Durable", note: "Built to last" },
+          ].slice(0, 2);
+
+    // Limit message + varieties button (card ke neeche, aur hover overlay ke andar bhi)
     const showLimitMsg = limitMsgId === product._id;
     const extras =
       showLimitMsg || hasVarieties ? (
         <>
           {showLimitMsg && (
-            <p className="text-[9px] font-semibold text-center" style={{ color: "#FCA5A5" }}>
+            <p className="mt-1 text-[9px] font-semibold text-center" style={{ color: "#B4302F" }}>
               Sirf {product.stock} item available hain
             </p>
           )}
@@ -1189,8 +1203,8 @@ const Card = () => {
                   },
                 });
               }}
-              className="w-full py-1.5 rounded-lg font-semibold text-[10px] text-white/90 hover:bg-white/10 active:scale-95 transition"
-              style={{ border: "1px solid rgba(255,255,255,0.18)" }}
+              className="w-full mt-1 py-1 rounded-lg border font-semibold text-[9px] sm:text-[10px] hover:bg-gray-50 active:scale-95 transition"
+              style={{ borderColor: BORDER, color: STEEL }}
             >
               View more varieties
             </button>
@@ -1201,6 +1215,7 @@ const Card = () => {
     return (
       <ProductRevealCard
         key={product._id}
+        compact
         isActive={isActive}
         className="card-in pcard"
         mediaClassName="shine"
@@ -1222,16 +1237,20 @@ const Card = () => {
         description={product.description || DEFAULT_DESCRIPTION}
         rating={rating}
         reviewCount={Number(product.reviewCount || product.numReviews || 0)}
-        chips={chips}
+        meta={metaLine}
         stockLabel={inStock ? `${product.stock} left` : "Out"}
         inStock={inStock}
         isNew={Boolean(product.isNewProduct)}
         isFavorite={Boolean(favorites[product._id])}
+        features={overlayFeatures}
         addStatus={addStatus}
+        showInlineActions
         onClick={() => goToProduct(product)}
         onBuy={() => goToProduct(product)}
+        onViewDetails={() => goToProduct(product)}
         onAdd={() => handleAddToCart(product, finalPrice)}
         onFavorite={() => toggleFavorite(product._id)}
+        overlayExtra={extras}
       >
         {extras}
       </ProductRevealCard>
