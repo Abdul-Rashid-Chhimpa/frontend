@@ -4,9 +4,8 @@ import * as React from "react";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ShoppingCart, Star, Heart, Check, Sparkles, ArrowRight } from "lucide-react";
-import { buttonVariants } from "./Components/button";
-import { cn } from "@/lib/utils";
-
+import { buttonVariants } from "../Components/button";
+import {cn} from "../src/lib/utils"
 // Brand colors (store ke tokens)
 const AMBER = "#F0A420";
 const AMBER_DARK = "#C97F0F";
