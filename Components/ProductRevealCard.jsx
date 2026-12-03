@@ -3,69 +3,59 @@
 import * as React from "react";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ShoppingCart, Star, Heart, Check, Sparkles, ArrowRight } from "lucide-react";
-import { buttonVariants } from "../Components/button";
-import {cn} from "../src/lib/utils"
-// Brand colors (store ke tokens)
+import { ShoppingCart, Star, Heart, Check, Sparkles } from "lucide-react";
+import { cn } from "../src/lib/utils";
+
+// Brand colors
 const AMBER = "#F0A420";
 const AMBER_DARK = "#C97F0F";
-const STEEL = "#2B4A5E";
-const STEEL_DARK = "#17303E";
-const INK = "#15181C";
-const MUTED = "#6B7280";
-const BORDER = "#E6E8EB";
 const DANGER = "#D9381E";
-
-const DEFAULT_FEATURES = [
-  { title: "30h Battery", note: "Long-lasting" },
-  { title: "Noise Cancel", note: "Studio quality" },
-];
+const CARD_BG = "#141414";
 
 const parsePrice = (v) => (v ? parseFloat(String(v).replace(/[^0-9.]/g, "")) : NaN);
 
 /**
+ * Dark product card (image upar, neeche details):
+ *  image (gradient bg) + heart  ->  name  ->  rating  ->  chips
+ *  ->  description (SIRF 1 line, "..." ke saath)  ->  PRICE + Add to cart  ->  Buy now
+ *
  * Props:
- *  name, price, originalPrice, discountPercent, discountLabel, image, media,
- *  description, rating, reviewCount, meta, stockLabel, inStock, isNew,
- *  isFavorite (controlled), features [{title, note}],
+ *  name, price, originalPrice, discountPercent, discountLabel,
+ *  image / media (custom slider), description, rating, reviewCount,
+ *  chips (array of strings, e.g. ["EU38", "Black and White"]),
+ *  stockLabel, inStock, isNew, isFavorite (controlled),
  *  addStatus: "idle" | "added" | "max" | "unavailable",
- *  showInlineActions, onAdd, onBuy, onViewDetails, onFavorite, onClick,
- *  enableAnimations, compact, isActive, className, mediaClassName, style,
- *  children (card ke neeche extra content),
- *  overlayExtra (hover overlay ke andar extra content)
+ *  onAdd, onBuy, onFavorite, onClick,
+ *  enableAnimations, isActive, className, mediaClassName, style,
+ *  children (card ke bilkul neeche extra content)
  */
 export function ProductRevealCard({
-  name = "Premium Wireless Headphones",
-  price = "$199",
-  originalPrice = "$299",
+  name = "Nike Jordan Air Rev",
+  price = "$69.99",
+  originalPrice = "",
   discountPercent,
   discountLabel,
-  image = "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80",
+  image = "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=80",
   media,
-  description = "Experience studio-quality sound with advanced noise cancellation and 30-hour battery life. Perfect for music lovers and professionals.",
-  rating = 4.8,
-  reviewCount = 124,
-  meta,
+  description = "Crossing hardwood comfort with off-court flair. '80s-inspired construction, bold details and nothin'-but-net style.",
+  rating = 0,
+  reviewCount = 0,
+  chips = ["EU38", "Black and White"],
   stockLabel,
   inStock = true,
   isNew = false,
   isFavorite,
-  features = DEFAULT_FEATURES,
   addStatus = "idle",
-  showInlineActions = false,
   onAdd,
   onBuy,
-  onViewDetails,
   onFavorite,
   onClick,
   enableAnimations = true,
-  compact = false,
   isActive = false,
   className,
   mediaClassName,
   style,
   children,
-  overlayExtra,
 }) {
   const [localFavorite, setLocalFavorite] = useState(false);
   const favorite = isFavorite ?? localFavorite;
@@ -89,29 +79,29 @@ export function ProductRevealCard({
   const hasDiscount = Boolean(originalPrice) && pct > 0;
   const badgeText = discountLabel || `${pct}% OFF`;
 
-  // ---------- add button state ----------
+  // ---------- add button ----------
   const addDisabled = addStatus === "max" || addStatus === "unavailable";
   const addStyle = addDisabled
-    ? { background: "#F1F2EF", color: MUTED }
+    ? { background: "#2A2A2A", color: "#8A8A8A" }
     : addStatus === "added"
     ? { background: "#1D7A43", color: "#FFFFFF" }
-    : { background: `linear-gradient(135deg, ${AMBER} 0%, #F5B94A 100%)`, color: "#1A1200" };
+    : { background: "#E5E5E5", color: "#1A1A1A" };
 
-  const addContent = (long) => {
-    if (addStatus === "max") return long ? "Max in cart" : "Max";
-    if (addStatus === "unavailable") return long ? "Out of stock" : "Out";
+  const addContent = () => {
+    if (addStatus === "max") return "Max in cart";
+    if (addStatus === "unavailable") return "Out of stock";
     if (addStatus === "added") {
       return (
         <>
-          <Check className="w-3 h-3 added-pop" />
+          <Check className="h-3.5 w-3.5 added-pop" />
           Added
         </>
       );
     }
     return (
       <>
-        <ShoppingCart className="w-3 h-3" />
-        {long ? "Add to Cart" : "Add"}
+        <ShoppingCart className="h-3.5 w-3.5" />
+        Add to cart
       </>
     );
   };
@@ -121,48 +111,12 @@ export function ProductRevealCard({
     onAdd?.();
   };
 
-  // ---------- motion variants ----------
+  // ---------- motion ----------
   const containerVariants = {
-    rest: { scale: 1, y: 0 },
+    rest: { y: 0 },
     hover: shouldAnimate
-      ? {
-          scale: compact ? 1.02 : 1.03,
-          y: compact ? -4 : -8,
-          transition: { type: "spring", stiffness: 300, damping: 30, mass: 0.8 },
-        }
+      ? { y: -4, transition: { type: "spring", stiffness: 300, damping: 30 } }
       : {},
-  };
-
-  const imageVariants = {
-    rest: { scale: 1 },
-    hover: shouldAnimate ? { scale: compact ? 1.05 : 1.1 } : {},
-  };
-
-  const overlayVariants = {
-    rest: { y: "100%", opacity: 0, filter: "blur(4px)" },
-    hover: {
-      y: "0%",
-      opacity: 1,
-      filter: "blur(0px)",
-      transition: {
-        type: "spring",
-        stiffness: 400,
-        damping: 28,
-        mass: 0.6,
-        staggerChildren: 0.1,
-        delayChildren: 0.1,
-      },
-    },
-  };
-
-  const contentVariants = {
-    rest: { opacity: 0, y: 20, scale: 0.95 },
-    hover: {
-      opacity: 1,
-      y: 0,
-      scale: 1,
-      transition: { type: "spring", stiffness: 400, damping: 25, mass: 0.5 },
-    },
   };
 
   const favoriteVariants = {
@@ -174,22 +128,12 @@ export function ProductRevealCard({
     },
   };
 
-  const btnHover = (disabled) => (shouldAnimate && !disabled ? { scale: 1.05, y: -2 } : undefined);
-  const btnTap = (disabled) => (shouldAnimate && !disabled ? { scale: 0.95 } : undefined);
-
-  const btnBase = cn(
-    "gap-1 rounded-lg",
-    // disabled button par bhi click card tak na pahunche
-    "disabled:pointer-events-auto disabled:opacity-100 disabled:cursor-not-allowed",
-    compact
-      ? "h-auto px-2 py-1.5 text-[10px] sm:text-[11px] font-semibold"
-      : "h-12 w-full font-medium"
-  );
-
-  // Star icons (half star support)
+  // ---------- rating ----------
   const ratingValue = Math.min(5, Math.max(0, Number(rating) || 0));
   const fullStars = Math.floor(ratingValue);
   const hasHalf = ratingValue - fullStars >= 0.5;
+
+  const chipList = (chips || []).filter(Boolean);
 
   return (
     <motion.article
@@ -203,37 +147,29 @@ export function ProductRevealCard({
       whileHover="hover"
       variants={containerVariants}
       style={{
-        background: "linear-gradient(180deg, #FFFFFF 0%, #FAFBFC 100%)",
-        border: `1px solid ${BORDER}`,
+        background: CARD_BG,
+        border: "1px solid rgba(255,255,255,0.06)",
         ...style,
       }}
       className={cn(
-        "relative flex flex-col overflow-hidden text-card-foreground cursor-pointer group",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B4A5E]",
-        compact ? "w-full rounded-xl sm:rounded-2xl" : "w-80 rounded-2xl shadow-lg shadow-black/5",
+        "group relative flex flex-col overflow-hidden rounded-2xl text-white cursor-pointer",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0A420]",
         isActive && "is-active",
         className
       )}
     >
       {/* ================= IMAGE / MEDIA ================= */}
       <div
-        className={cn("relative overflow-hidden", compact ? "aspect-[4/3] border-b" : "h-56", mediaClassName)}
-        style={
-          compact
-            ? { background: "linear-gradient(145deg, #F8FAFC 0%, #E9EDF1 100%)", borderColor: BORDER }
-            : undefined
-        }
+        className={cn("relative aspect-[4/3] overflow-hidden", mediaClassName)}
+        style={{
+          background: "linear-gradient(120deg, #4B5159 0%, #8E98A8 55%, #C4B5FD 100%)",
+        }}
       >
-        <motion.div
-          className={cn("absolute inset-0", !inStock && "opacity-60")}
-          variants={imageVariants}
-          transition={{ type: "spring", stiffness: 300, damping: 30 }}
-        >
-          {media ?? <img src={image} alt={name} className="h-full w-full object-cover" />}
-        </motion.div>
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/10 via-transparent to-transparent" />
+        <div className={cn("absolute inset-0", !inStock && "opacity-60")}>
+          {media ?? <img src={image} alt={name} className="h-full w-full object-contain p-2" />}
+        </div>
 
-        {/* Favorite */}
+        {/* Favorite (heart) */}
         <motion.button
           type="button"
           onClick={handleFavorite}
@@ -242,38 +178,29 @@ export function ProductRevealCard({
           aria-label={favorite ? "Remove from favorites" : "Add to favorites"}
           aria-pressed={favorite}
           className={cn(
-            "absolute z-20 rounded-full backdrop-blur-sm border border-white/20",
-            compact ? "top-1 right-1 p-1.5" : "top-4 right-4 p-2",
-            favorite ? "bg-red-500 text-white" : "bg-black/25 text-white hover:bg-black/40"
+            "absolute right-2 top-2 z-20 grid h-8 w-8 place-items-center rounded-full backdrop-blur-sm",
+            favorite ? "bg-red-500 text-white" : "bg-white/20 text-white hover:bg-white/30"
           )}
         >
-          <Heart className={cn(compact ? "w-3 h-3" : "w-4 h-4", favorite && "fill-current")} />
+          <Heart className={cn("h-4 w-4", favorite && "fill-current")} />
         </motion.button>
 
-        {/* Discount Badge */}
+        {/* Discount badge */}
         {hasDiscount && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8, x: 20 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-            className={cn(
-              "absolute z-10 pointer-events-none flex items-center gap-0.5 font-bold text-white shadow-md animated-discount-badge",
-              compact
-                ? "top-1 left-0 max-w-[75%] pl-1.5 pr-2.5 py-0.5 text-[8px] sm:text-[9px] leading-tight"
-                : "top-4 left-0 pl-3 pr-4 py-1 text-xs"
-            )}
+          <span
+            className="animated-discount-badge pointer-events-none absolute left-0 top-2 z-10 flex max-w-[70%] items-center gap-0.5 py-0.5 pl-1.5 pr-2.5 text-[8px] font-bold leading-tight text-white shadow-md sm:text-[9px]"
             style={{
               background: `linear-gradient(135deg, ${AMBER_DARK} 0%, ${DANGER} 100%)`,
               clipPath: "polygon(0 0, 100% 0, 94% 100%, 0% 100%)",
             }}
           >
-            <Sparkles size={compact ? 9 : 12} className="animate-pulse shrink-0" />
+            <Sparkles size={9} className="shrink-0 animate-pulse" />
             <span className="truncate">{badgeText}</span>
-          </motion.div>
+          </span>
         )}
 
         {isNew && (
-          <span className="pointer-events-none absolute bottom-1 left-1 z-10 flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-white shadow">
+          <span className="pointer-events-none absolute bottom-3 left-2 z-10 flex items-center gap-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[8px] font-extrabold uppercase text-white shadow">
             <span className="h-1 w-1 animate-ping rounded-full bg-white" />
             New
           </span>
@@ -281,8 +208,8 @@ export function ProductRevealCard({
 
         {!inStock && (
           <span
-            className="pointer-events-none absolute bottom-1 right-1 z-10 rounded-full px-1.5 py-0.5 text-[8px] font-semibold backdrop-blur sm:text-[9px]"
-            style={{ background: "rgba(255,255,255,0.88)", color: "#B4302F", border: "1px solid #F3C9C9" }}
+            className="pointer-events-none absolute bottom-3 right-2 z-10 rounded-full px-1.5 py-0.5 text-[8px] font-semibold backdrop-blur sm:text-[9px]"
+            style={{ background: "rgba(255,255,255,0.9)", color: "#B4302F", border: "1px solid #F3C9C9" }}
           >
             Sold out
           </span>
@@ -290,213 +217,122 @@ export function ProductRevealCard({
       </div>
 
       {/* ================= BODY ================= */}
-      <div
-        className={cn(
-          "flex flex-1 flex-col",
-          compact ? "justify-between gap-1.5 p-2 sm:gap-2 sm:p-2.5" : "gap-3 p-6"
-        )}
-      >
-        <div className={cn("flex flex-col", compact ? "gap-1" : "gap-3")}>
-          {/* Rating */}
-          <div className={cn("flex items-center gap-1.5", compact ? "order-2" : "order-1")}>
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        {/* Name */}
+        <h3
+          className="line-clamp-2 break-words text-[13px] font-bold leading-snug text-white sm:text-sm"
+          title={name}
+        >
+          {name}
+        </h3>
+
+        {/* Rating */}
+        {ratingValue > 0 && (
+          <div className="flex items-center gap-1.5">
             <div className="flex gap-0.5" title={`${ratingValue.toFixed(1)} / 5`}>
               {[1, 2, 3, 4, 5].map((i) => {
                 const filled = i <= fullStars || (i === fullStars + 1 && hasHalf);
                 return (
                   <Star
                     key={i}
-                    className={cn("shrink-0", compact ? "w-2.5 h-2.5" : "w-4 h-4")}
+                    className="h-3 w-3 shrink-0"
                     style={{
-                      color: filled ? AMBER : "#D1D5DB",
+                      color: filled ? AMBER : "#4B5563",
                       fill: filled ? AMBER : "transparent",
                     }}
                   />
                 );
               })}
             </div>
-            {ratingValue > 0 && (
-              <span
-                className={cn("font-semibold", compact ? "text-[10px]" : "text-sm text-muted-foreground")}
-                style={compact ? { color: MUTED } : undefined}
-              >
-                {ratingValue.toFixed(1)}
-                {reviewCount > 0 && (compact ? ` (${reviewCount})` : ` (${reviewCount} reviews)`)}
-              </span>
-            )}
+            <span className="text-[10px] font-semibold text-white/60">
+              {ratingValue.toFixed(1)}
+              {reviewCount > 0 && ` (${reviewCount})`}
+            </span>
           </div>
+        )}
 
-          {/* Name */}
-          <motion.h3
-            className={cn(
-              "break-words font-bold leading-snug",
-              compact ? "order-1 line-clamp-2 text-[11px] sm:text-xs" : "order-2 text-xl tracking-tight"
-            )}
-            style={{ color: INK }}
-            title={name}
-          >
-            {name}
-          </motion.h3>
-
-          {meta && (
-            <p
-              className={cn("order-3 truncate", compact ? "text-[9px] sm:text-[10px]" : "text-sm")}
-              style={{ color: MUTED }}
-              title={meta}
-            >
-              {meta}
-            </p>
-          )}
-        </div>
-
-        <div>
-          {/* Price + stock */}
-          <div
-            className={cn("flex items-end justify-between gap-1", compact && "border-t pt-1.5")}
-            style={compact ? { borderColor: BORDER } : undefined}
-          >
-            <div className="flex min-w-0 flex-wrap items-baseline gap-1.5">
+        {/* Chips (brand / material / category ...) */}
+        {chipList.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {chipList.map((chip) => (
               <span
-                className={cn("font-extrabold tabular-nums", compact ? "text-sm sm:text-base" : "text-2xl")}
-                style={{ color: hasDiscount ? DANGER : INK }}
+                key={chip}
+                className="max-w-full truncate rounded-full px-2 py-0.5 text-[9px] font-semibold text-white sm:text-[10px]"
+                style={{ border: "1px solid #2E2E2E", background: "#1C1C1C" }}
+                title={chip}
+              >
+                {chip}
+              </span>
+            ))}
+          </div>
+        )}
+
+        {/* Description: sirf ek line, aage "..." */}
+        {description && (
+          <p className="truncate text-[11px] text-white/70 sm:text-xs" title={description}>
+            {description}
+          </p>
+        )}
+
+        {/* PRICE + Add to cart */}
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-2 pt-1">
+          <div className="min-w-0">
+            <p className="text-[9px] font-semibold uppercase tracking-wide text-white/80 sm:text-[10px]">
+              Price
+            </p>
+            <div className="flex flex-wrap items-baseline gap-x-1.5">
+              <span
+                className="text-lg font-bold tabular-nums leading-tight sm:text-xl"
+                style={{ color: hasDiscount ? "#FFB4A6" : "#FFFFFF" }}
               >
                 {price}
               </span>
               {hasDiscount && (
-                <span
-                  className={cn(
-                    "font-medium tabular-nums text-gray-400 line-through",
-                    compact ? "text-[9px] sm:text-[10px]" : "text-lg"
-                  )}
-                >
+                <span className="text-[10px] font-medium tabular-nums text-white/45 line-through">
                   {originalPrice}
                 </span>
               )}
             </div>
-
             {stockLabel && (
               <span
-                className="inline-flex items-center gap-1 whitespace-nowrap text-[9px] font-bold sm:text-[10px]"
-                style={{ color: inStock ? "#1D7A43" : "#B4302F" }}
+                className="mt-0.5 inline-flex items-center gap-1 whitespace-nowrap text-[9px] font-bold sm:text-[10px]"
+                style={{ color: inStock ? "#4ADE80" : "#F87171" }}
               >
                 <span
                   className="h-1.5 w-1.5 rounded-full"
-                  style={{ background: inStock ? "#1D7A43" : "#B4302F" }}
+                  style={{ background: inStock ? "#4ADE80" : "#F87171" }}
                 />
                 {stockLabel}
               </span>
             )}
           </div>
 
-          {/* Hamesha dikhne wale actions (touch devices par hover nahi hota) */}
-          {showInlineActions && (
-            <div className="mt-1.5 grid grid-cols-2 gap-1 sm:mt-2 sm:gap-1.5">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onBuy?.();
-                }}
-                className={cn(
-                  buttonVariants({ variant: "default" }),
-                  btnBase,
-                  "buy-btn text-white hover:brightness-110 active:scale-95"
-                )}
-                style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)` }}
-              >
-                Buy now
-                <ArrowRight size={11} className="hidden transition-transform sm:block" />
-              </button>
-
-              <button
-                type="button"
-                disabled={addDisabled}
-                onClick={handleAdd}
-                className={cn(
-                  buttonVariants({ variant: "default" }),
-                  btnBase,
-                  "font-bold transition-all duration-300 hover:brightness-105 active:scale-95"
-                )}
-                style={addStyle}
-              >
-                {addContent(false)}
-              </button>
-            </div>
-          )}
-
-          {children}
+          <button
+            type="button"
+            disabled={addDisabled}
+            onClick={handleAdd}
+            className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[11px] font-semibold transition hover:brightness-95 active:scale-95 disabled:cursor-not-allowed sm:text-xs"
+            style={addStyle}
+          >
+            {addContent()}
+          </button>
         </div>
+
+        {/* Buy now */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onBuy?.();
+          }}
+          className="w-full rounded-lg py-2 text-[11px] font-semibold transition hover:bg-[rgba(240,164,32,0.12)] active:scale-95 sm:text-xs"
+          style={{ border: "1px solid rgba(240,164,32,0.6)", color: AMBER }}
+        >
+          Buy now
+        </button>
+
+        {children}
       </div>
-
-      {/* ================= REVEAL OVERLAY (sirf hover wale devices par) ================= */}
-      <motion.div
-        variants={overlayVariants}
-        className="absolute inset-0 z-30 flex flex-col justify-end backdrop-blur-xl [@media(hover:none)]:hidden"
-        style={{ background: "rgba(255,255,255,0.96)" }}
-      >
-        <div className={cn(compact ? "space-y-2 p-2.5" : "space-y-4 p-6")}>
-          <motion.div variants={contentVariants}>
-            <h4 className={cn("font-semibold", compact ? "mb-1 text-[11px]" : "mb-2")} style={{ color: INK }}>
-              Product Details
-            </h4>
-            <p
-              className={cn(
-                "leading-relaxed text-muted-foreground",
-                compact ? "line-clamp-4 text-[10px]" : "text-sm"
-              )}
-            >
-              {description}
-            </p>
-          </motion.div>
-
-          {features.length > 0 && (
-            <motion.div variants={contentVariants}>
-              <div className={cn("grid grid-cols-2", compact ? "gap-1.5 text-[9px]" : "gap-3 text-xs")}>
-                {features.slice(0, 2).map((f) => (
-                  <div
-                    key={f.title}
-                    className={cn("min-w-0 rounded-lg bg-muted/50 text-center", compact ? "p-1.5" : "p-2")}
-                  >
-                    <div className="truncate font-semibold" style={{ color: INK }}>
-                      {f.title}
-                    </div>
-                    {f.note && <div className="truncate text-muted-foreground">{f.note}</div>}
-                  </div>
-                ))}
-              </div>
-            </motion.div>
-          )}
-
-          <motion.div variants={contentVariants} className={cn(compact ? "grid grid-cols-2 gap-1.5" : "space-y-3")}>
-            <motion.button
-              type="button"
-              disabled={addDisabled}
-              onClick={handleAdd}
-              whileHover={btnHover(addDisabled)}
-              whileTap={btnTap(addDisabled)}
-              className={cn(buttonVariants({ variant: "default" }), btnBase, "shadow-md")}
-              style={addStyle}
-            >
-              {addContent(true)}
-            </motion.button>
-
-            <motion.button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onViewDetails?.();
-              }}
-              whileHover={btnHover(false)}
-              whileTap={btnTap(false)}
-              className={cn(buttonVariants({ variant: "outline" }), btnBase)}
-              style={{ borderColor: BORDER, color: STEEL }}
-            >
-              View Details
-            </motion.button>
-          </motion.div>
-
-          {overlayExtra && <motion.div variants={contentVariants}>{overlayExtra}</motion.div>}
-        </div>
-      </motion.div>
     </motion.article>
   );
 }
