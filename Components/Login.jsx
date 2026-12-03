@@ -11,8 +11,9 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
-  // Lockout UI Warning banner state
+  // Lockout UI Warning banner & cooldown timer states
   const [lockoutError, setLockoutError] = useState("");
+  const [retryAfterSec, setRetryAfterSec] = useState(0);
 
   // Forgot Password states
   const [showForgot, setShowForgot] = useState(false);
@@ -48,8 +49,35 @@ const Login = () => {
     }
   }, [navigate]);
 
+  // Countdown timer for 429 rate-limit lockout
+  useEffect(() => {
+    if (retryAfterSec <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setRetryAfterSec((prev) => {
+        if (prev <= 1) {
+          setLockoutError("");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [retryAfterSec]);
+
+  const formatCooldown = (totalSec) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins > 0) {
+      return `${mins}m ${String(secs).padStart(2, "0")}s`;
+    }
+    return `${secs}s`;
+  };
+
   const loginHandler = async (e) => {
     e.preventDefault();
+    if (retryAfterSec > 0) return;
     setLockoutError("");
 
     if (!email.trim()) {
@@ -109,6 +137,13 @@ const Login = () => {
         error.response?.data?.message || "Login Failed. Please try again.";
 
       if (error.response?.status === 429) {
+        const headerRetry = Number(error.response?.headers?.["retry-after"]);
+        const fallbackSec =
+          Number.isFinite(headerRetry) && headerRetry > 0
+            ? headerRetry
+            : 15 * 60; // Default 15 mins matching backend windowMs
+
+        setRetryAfterSec(fallbackSec);
         setLockoutError(errorMsg);
         toast.error(errorMsg, { duration: 5000 });
       } else {
@@ -164,6 +199,8 @@ const Login = () => {
     setForgotEmail("");
   };
 
+  const isRateLimited = retryAfterSec > 0;
+
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F4F6F9] text-slate-900 relative overflow-hidden font-sans selection:bg-[#E87A24] selection:text-white">
       {/* Left Brand Panel (Dark Slate + Orange Accent) */}
@@ -212,8 +249,7 @@ const Login = () => {
           </div>
 
           <h1 className="text-4xl xl:text-5xl font-extrabold tracking-tight leading-[1.15] text-white">
-            Welcome to{" "}
-            <span className="text-[#E87A24]">Pedwal.in</span>
+            Welcome to <span className="text-[#E87A24]">Pedwal.in</span>
           </h1>
 
           <p className="text-xl xl:text-2xl font-semibold text-slate-200 leading-snug">
@@ -230,10 +266,18 @@ const Login = () => {
         <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-5">
           <span>© {new Date().getFullYear()} Pedwal.in</span>
           <div className="flex gap-4">
-            <a href="#privacy" onClick={(e) => e.preventDefault()} className="hover:text-white transition-colors">
+            <a
+              href="#privacy"
+              onClick={(e) => e.preventDefault()}
+              className="hover:text-white transition-colors"
+            >
               Privacy
             </a>
-            <a href="#terms" onClick={(e) => e.preventDefault()} className="hover:text-white transition-colors">
+            <a
+              href="#terms"
+              onClick={(e) => e.preventDefault()}
+              className="hover:text-white transition-colors"
+            >
               Terms
             </a>
           </div>
@@ -275,7 +319,7 @@ const Login = () => {
             </div>
 
             {/* Lockout Warning Banner */}
-            {lockoutError && (
+            {(lockoutError || isRateLimited) && (
               <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
                 <svg
                   className="w-4 h-4 shrink-0 text-red-600 mt-0.5"
@@ -290,7 +334,14 @@ const Login = () => {
                     d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
                   />
                 </svg>
-                <div className="leading-relaxed font-medium">{lockoutError}</div>
+                <div className="leading-relaxed font-medium">
+                  <div>{lockoutError || "Too many login attempts."}</div>
+                  {isRateLimited && (
+                    <div className="mt-1 text-red-800 font-semibold tabular-nums">
+                      Try again in {formatCooldown(retryAfterSec)}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -390,7 +441,7 @@ const Login = () => {
               {/* Primary Orange Submit Button */}
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isRateLimited}
                 className="w-full bg-[#E87A24] hover:bg-[#d56c19] text-white font-semibold py-2.5 sm:py-3 rounded-xl shadow-sm transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed mt-1 cursor-pointer"
               >
                 {loading ? (
@@ -412,6 +463,10 @@ const Login = () => {
                       />
                     </svg>
                     Signing in...
+                  </span>
+                ) : isRateLimited ? (
+                  <span className="text-sm tracking-wide tabular-nums">
+                    WAIT {formatCooldown(retryAfterSec)}
                   </span>
                 ) : (
                   <span className="text-sm tracking-wide">SIGN IN</span>
