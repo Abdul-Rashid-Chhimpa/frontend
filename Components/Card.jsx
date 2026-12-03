@@ -28,7 +28,6 @@ import {
   ShoppingCart,
   ArrowRight,
   ArrowUp,
-  ChevronsDown,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 
@@ -80,7 +79,14 @@ const STEEL_DARK = "#17303E";
 
 // Desktop par sidebar + products panel ki fixed height (andar scroll hota hai)
 const PANEL_HEIGHT = "lg:h-[calc(100vh-7rem)] lg:min-h-[580px]";
-const PAGE_SIZE = 15; // 5 ke multiple -> rows poori bharti hain (5 x 3)
+
+// Infinite-scroll batch size: pehli baar 9 cards, fir scroll karte hi
+// automatically agla batch load hota hai (load more button hata diya gaya hai)
+const PAGE_SIZE = 9;
+
+// Full-width grid: fixed column breakpoints ki jagah auto-fill use kar rahe hain
+// taaki bade screens par side mein khaali jagah na bache, jitni width utne columns
+const GRID_MIN_CARD_WIDTH = 150; // px
 
 const SORT_OPTIONS = [
   { value: "featured", label: "Featured" },
@@ -275,7 +281,7 @@ const Card = () => {
   const scrollRef = useRef(null); // products ka scroll container
   const gridRef = useRef(null);
   const scrollTicking = useRef(false);
-  const loadMoreFrom = useRef(null);
+  const sentinelRef = useRef(null); // infinite-scroll trigger element
 
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -525,21 +531,27 @@ const Card = () => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [selectedCategory, maxPrice, showOnlyOffers, showOnlyNew, inStockOnly, minRating, search, sortBy]);
 
-  // Load more dabane par: naye cards ki taraf smooth scroll
+  // ========== INFINITE SCROLL (load more button hata diya) ==========
+  // Jaise hi user scroll karte karte neeche sentinel element tak pahunchta hai,
+  // agla batch (PAGE_SIZE) automatically visibleProducts mein add ho jaata hai.
   useEffect(() => {
-    if (loadMoreFrom.current === null) return;
-    const start = loadMoreFrom.current;
-    loadMoreFrom.current = null;
-    const kid = gridRef.current?.children[start];
-    if (kid && scrollRef.current) {
-      scrollRef.current.scrollTo({ top: Math.max(0, kid.offsetTop - 8), behavior: "smooth" });
-    }
-  }, [visibleProducts]);
+    const root = scrollRef.current;
+    const sentinel = sentinelRef.current;
+    if (!root || !sentinel) return undefined;
 
-  const handleLoadMore = () => {
-    loadMoreFrom.current = visibleProducts;
-    setVisibleProducts((p) => p + PAGE_SIZE);
-  };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting) return;
+        setVisibleProducts((prev) =>
+          prev >= filteredProducts.length ? prev : Math.min(prev + PAGE_SIZE, filteredProducts.length)
+        );
+      },
+      { root, rootMargin: "400px 0px", threshold: 0 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [filteredProducts.length, visibleProducts]);
 
   // Scroll par: kaun sa card upar hai (spotlight usi ko dikhata hai)
   const handleListScroll = () => {
@@ -734,8 +746,11 @@ const Card = () => {
             <div className="hidden lg:block">
               <div className="h-[460px] rounded-2xl shimmer" style={{ background: "rgba(23,48,62,0.25)" }} />
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
-              {Array.from({ length: 10 }).map((_, i) => renderSkeletonCard(i))}
+            <div
+              className="grid gap-2.5 sm:gap-3"
+              style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${GRID_MIN_CARD_WIDTH}px, 1fr))` }}
+            >
+              {Array.from({ length: PAGE_SIZE }).map((_, i) => renderSkeletonCard(i))}
             </div>
           </div>
         </div>
@@ -1303,8 +1318,7 @@ const Card = () => {
   // MAIN RENDER
   // ======================================================
   const hasResults = products.length > 0 && filteredProducts.length > 0;
-  const shownCount = Math.min(visibleProducts, filteredProducts.length);
-  const shownPct = (shownCount / Math.max(filteredProducts.length, 1)) * 100;
+  const hasMoreToLoad = visibleProducts < filteredProducts.length;
 
   return (
     <div
@@ -1564,7 +1578,7 @@ const Card = () => {
 
             {renderCompactSpotlight()}
 
-            {/* ========== SCROLLABLE PRODUCTS (sirf cards scroll hote hain) ========== */}
+            {/* ========== SCROLLABLE PRODUCTS (infinite scroll, no button) ========== */}
             <div className="relative h-[70vh] lg:h-auto lg:min-h-0 lg:flex-1">
               <div
                 ref={scrollRef}
@@ -1635,17 +1649,43 @@ const Card = () => {
                     </button>
                   </div>
                 ) : (
-                  <div
-                    key={resultKey}
-                    ref={gridRef}
-                    data-slot="product-grid"
-                    // mobile 2 | sm 3 | lg 4 | xl (1280+) 5 cards per row
-                    className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3"
-                  >
-                    {visibleList.map((product, index) =>
-                      renderProductCard(product, index, index === Math.min(activeIndex, visibleList.length - 1))
+                  <>
+                    <div
+                      key={resultKey}
+                      ref={gridRef}
+                      data-slot="product-grid"
+                      // Full-width auto-fill: screen jitni chaudi, utne columns — side mein khaali jagah nahi bachegi
+                      className="grid gap-2.5 sm:gap-3"
+                      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${GRID_MIN_CARD_WIDTH}px, 1fr))` }}
+                    >
+                      {visibleList.map((product, index) =>
+                        renderProductCard(product, index, index === Math.min(activeIndex, visibleList.length - 1))
+                      )}
+                    </div>
+
+                    {/* Infinite scroll sentinel + status (load more button removed) */}
+                    {hasMoreToLoad ? (
+                      <div ref={sentinelRef} className="flex items-center justify-center py-6">
+                        <span className="flex items-center gap-2 text-xs font-semibold" style={{ color: MUTED }}>
+                          <span
+                            className="h-3.5 w-3.5 rounded-full border-2 border-t-transparent animate-spin"
+                            style={{ borderColor: `${STEEL} transparent ${STEEL} ${STEEL}` }}
+                          />
+                          Loading more products...
+                        </span>
+                      </div>
+                    ) : (
+                      filteredProducts.length > PAGE_SIZE && (
+                        <p
+                          className="flex items-center justify-center gap-1.5 py-6 text-xs font-semibold"
+                          style={{ color: "#1D7A43" }}
+                        >
+                          <Check size={14} />
+                          You have seen all {filteredProducts.length} products
+                        </p>
+                      )
                     )}
-                  </div>
+                  </>
                 )}
               </div>
 
@@ -1670,49 +1710,6 @@ const Card = () => {
                 <ArrowUp size={18} />
               </button>
             </div>
-
-            {/* ========== FIXED BOTTOM BAR: Load more yahin rehta hai ========== */}
-            {hasResults && (
-              <div
-                className="shrink-0 flex flex-col sm:flex-row items-center justify-between gap-2.5 rounded-2xl px-4 py-2.5"
-                style={{ background: SURFACE, border: `1px solid ${BORDER}`, boxShadow: "0 10px 30px -18px rgba(23,48,62,0.35)" }}
-              >
-                <div className="w-full sm:w-auto sm:min-w-[210px]">
-                  <p className="text-xs sm:text-sm" style={{ color: MUTED }}>
-                    Showing{" "}
-                    <span className="font-bold" style={{ color: INK }}>{shownCount}</span>{" "}
-                    of{" "}
-                    <span className="font-bold" style={{ color: INK }}>{filteredProducts.length}</span>{" "}
-                    products
-                  </p>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" style={{ background: "#ECEEF0" }}>
-                    <div
-                      className="h-full rounded-full transition-all duration-700 ease-out"
-                      style={{ width: `${shownPct}%`, background: `linear-gradient(90deg, ${AMBER}, #D9381E)` }}
-                    />
-                  </div>
-                </div>
-
-                {filteredProducts.length > visibleProducts ? (
-                  <button
-                    type="button"
-                    onClick={handleLoadMore}
-                    className="load-btn relative w-full sm:w-auto overflow-hidden rounded-xl px-7 py-2.5 text-sm font-semibold text-white transition active:scale-95"
-                    style={{ background: `linear-gradient(135deg, ${STEEL} 0%, ${STEEL_DARK} 100%)`, boxShadow: "0 10px 24px -10px rgba(23,48,62,0.7)" }}
-                  >
-                    <span className="relative z-10 flex items-center justify-center gap-2">
-                      Load more products
-                      <ChevronsDown size={16} className="bounce-down" />
-                    </span>
-                  </button>
-                ) : (
-                  <p className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "#1D7A43" }}>
-                    <Check size={14} />
-                    You have seen all products
-                  </p>
-                )}
-              </div>
-            )}
           </div>
         </div>
       </div>
@@ -1902,28 +1899,6 @@ const Card = () => {
         }
         .chip-in { animation: chip-in 0.2s ease-out; }
 
-        /* ---------- Load more button ---------- */
-        .load-btn::after {
-          content: "";
-          position: absolute;
-          top: 0; bottom: 0; left: 0;
-          width: 40%;
-          background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0) 100%);
-          transform: translateX(-150%) skewX(-18deg);
-          animation: load-sheen 2.8s ease-in-out infinite;
-        }
-        @keyframes load-sheen {
-          0% { transform: translateX(-150%) skewX(-18deg); }
-          55%, 100% { transform: translateX(350%) skewX(-18deg); }
-        }
-        .load-btn:hover { filter: brightness(1.12); }
-
-        @keyframes bounce-down {
-          0%, 100% { transform: translateY(-2px); }
-          50% { transform: translateY(3px); }
-        }
-        .bounce-down { animation: bounce-down 1.1s ease-in-out infinite; }
-
         /* ---------- Mobile sheet ---------- */
         @keyframes sheet-up {
           from { transform: translateY(100%); }
@@ -1948,7 +1923,7 @@ const Card = () => {
 
         @media (prefers-reduced-motion: reduce) {
           .card-in, .chip-in, .sheet-up, .sheet-fade, .spot-in, .spot-text,
-          .title-bar, .load-btn::after, .bounce-down, .added-pop { animation: none; }
+          .title-bar, .added-pop { animation: none; }
           .pcard, .pcard:hover { transition: none; }
         }
       `}</style>
