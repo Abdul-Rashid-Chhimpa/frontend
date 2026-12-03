@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import toast from "react-hot-toast";
 import { useNavigate, Link } from "react-router-dom";
@@ -19,6 +19,10 @@ const Register = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  // Lockout / Rate-limit states
+  const [rateLimitError, setRateLimitError] = useState("");
+  const [retryAfterSec, setRetryAfterSec] = useState(0);
+
   const [form, setForm] = useState({
     name: "",
     mobile: "",
@@ -26,6 +30,32 @@ const Register = () => {
     password: "",
     confirmPassword: "",
   });
+
+  // Countdown timer for 429 rate-limit lockout
+  useEffect(() => {
+    if (retryAfterSec <= 0) return;
+
+    const timer = window.setInterval(() => {
+      setRetryAfterSec((prev) => {
+        if (prev <= 1) {
+          setRateLimitError("");
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [retryAfterSec]);
+
+  const formatCooldown = (totalSec) => {
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins > 0) {
+      return `${mins}m ${String(secs).padStart(2, "0")}s`;
+    }
+    return `${secs}s`;
+  };
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -37,6 +67,8 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (retryAfterSec > 0) return;
+    setRateLimitError("");
 
     if (!form.name.trim()) {
       toast.error("Name is required");
@@ -101,9 +133,21 @@ const Register = () => {
       }
     } catch (error) {
       console.log(error);
-      toast.error(
-        error.response?.data?.message || "Registration Failed"
-      );
+      const errorMsg = error.response?.data?.message || "Registration Failed";
+
+      if (error.response?.status === 429) {
+        const headerRetry = Number(error.response?.headers?.["retry-after"]);
+        const fallbackSec =
+          Number.isFinite(headerRetry) && headerRetry > 0
+            ? headerRetry
+            : 15 * 60; // Matches 15-min backend windowMs
+
+        setRetryAfterSec(fallbackSec);
+        setRateLimitError(errorMsg);
+        toast.error(errorMsg, { duration: 5000 });
+      } else {
+        toast.error(errorMsg);
+      }
     } finally {
       setLoading(false);
     }
@@ -133,6 +177,8 @@ const Register = () => {
       icon: <Mail size={16} className="text-slate-400" />,
     },
   ];
+
+  const isRateLimited = retryAfterSec > 0;
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F4F6F9] text-slate-900 relative overflow-hidden font-sans selection:bg-[#E87A24] selection:text-white">
@@ -182,8 +228,7 @@ const Register = () => {
           </div>
 
           <h1 className="text-4xl xl:text-5xl font-extrabold tracking-tight leading-[1.15] text-white">
-            Join{" "}
-            <span className="text-[#E87A24]">Pedwal.in</span>
+            Join <span className="text-[#E87A24]">Pedwal.in</span>
           </h1>
 
           <p className="text-xl xl:text-2xl font-semibold text-slate-200 leading-snug">
@@ -251,6 +296,33 @@ const Register = () => {
                 Join Pedwal today for a seamless shopping experience.
               </p>
             </div>
+
+            {/* Rate Limit Warning Banner */}
+            {(rateLimitError || isRateLimited) && (
+              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-start gap-2.5">
+                <svg
+                  className="w-4 h-4 shrink-0 text-red-600 mt-0.5"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                  />
+                </svg>
+                <div className="leading-relaxed font-medium">
+                  <div>{rateLimitError || "Too many registration attempts."}</div>
+                  {isRateLimited && (
+                    <div className="mt-1 text-red-800 font-semibold tabular-nums">
+                      Try again in {formatCooldown(retryAfterSec)}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -343,7 +415,7 @@ const Register = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isRateLimited}
                 className="w-full bg-[#E87A24] hover:bg-[#d56c19] text-white font-semibold py-2.5 sm:py-3 rounded-xl shadow-sm transition-all active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed mt-2 flex items-center justify-center gap-2 text-sm cursor-pointer"
               >
                 {loading ? (
@@ -351,6 +423,10 @@ const Register = () => {
                     <Loader2 className="w-4 h-4 animate-spin" />
                     Creating Account...
                   </>
+                ) : isRateLimited ? (
+                  <span className="tabular-nums">
+                    WAIT {formatCooldown(retryAfterSec)}
+                  </span>
                 ) : (
                   <>
                     <UserPlus size={16} />
