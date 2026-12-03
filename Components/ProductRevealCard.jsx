@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ShoppingCart, Star, Heart, Check, Sparkles } from "lucide-react";
 import { cn } from "../src/lib/utils";
 
+
 // Brand colors
 const AMBER = "#F0A420";
 const AMBER_DARK = "#C97F0F";
