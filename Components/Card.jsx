@@ -153,7 +153,7 @@ const StarRating = ({ rating = 0, size = 12, showValue = true }) => {
 };
 
 // ======================================================
-// IMAGE SLIDER (NO per-image spinner)
+// IMAGE SLIDER – NO IMAGE LOADING SPINNER
 // ======================================================
 const ImageSlider = ({ images, alt, interval = 3000 }) => {
   const [index, setIndex] = useState(0);
@@ -237,7 +237,7 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
         ))}
       </div>
 
-      {/* Dots only – NO image loading spinner */}
+      {/* Only dots – NO spinner on image load */}
       {count > 1 && (
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/10">
           {images.map((_, i) => (
@@ -723,13 +723,13 @@ const Card = () => {
   );
 
   // ======================================================
-  // PASTE YOUR ORIGINAL FUNCTIONS HERE
+  // IMPORTANT
   // ======================================================
-  // You must paste these 4 functions from your original working file:
-  // 1. renderSpotlight
-  // 2. renderCompactSpotlight
-  // 3. renderFilterPanel
-  // 4. renderProductCard
+  // Paste your original functions here from your working file:
+  // - renderProductCard
+  // - renderFilterPanel
+  // - renderSpotlight
+  // - renderCompactSpotlight
   // ======================================================
 
   if (loading) {
@@ -765,7 +765,7 @@ const Card = () => {
 
   return (
     <div className="w-full" style={{ background: BG }}>
-      {/* FULL WIDTH */}
+      {/* FULL WIDTH – reduced padding */}
       <div className="w-full px-2 sm:px-3 lg:px-4 2xl:px-5 py-5 sm:py-6">
         {/* Title */}
         <div className="mb-5">
@@ -1145,8 +1145,7 @@ const Card = () => {
                       }}
                     >
                       {/* 
-                        PASTE YOUR renderProductCard HERE 
-                        Example:
+                        PASTE YOUR renderProductCard HERE:
                         {visibleList.map((product, index) =>
                           renderProductCard(
                             product,
@@ -1157,7 +1156,7 @@ const Card = () => {
                       */}
                     </div>
 
-                    {/* Infinite scroll spinner */}
+                    {/* Infinite scroll spinner – ONLY here */}
                     {hasMoreToLoad ? (
                       <div
                         ref={sentinelRef}
