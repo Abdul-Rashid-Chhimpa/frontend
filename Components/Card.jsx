@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 // NEW: ProductRevealCard (hover par details reveal hone wala card)
-import { ProductRevealCard } from "@/components/ui/product-reveal-card";
+import { ProductRevealCard } from "../Components/ProductRevealCard";
 
 // ======================================================
 // CONFIG
