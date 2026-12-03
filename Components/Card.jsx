@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 // NEW: ProductRevealCard (hover par details reveal hone wala card)
-import { ProductRevealCard } from "../Components/ProductRevealCard";
+import { ProductRevealCard } from "@/components/ui/product-reveal-card";
 
 // ======================================================
 // CONFIG
@@ -176,18 +176,9 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
   const swiped = useRef(false);
   const count = images.length;
 
-  // ========== PER-IMAGE LOADING SPINNER ==========
-  // Jab tak image (slow network / badi file) load nahi hoti, spinner dikhta hai
-  const [loadedMap, setLoadedMap] = useState({});
-  const markLoaded = (i) =>
-    setLoadedMap((prev) => (prev[i] ? prev : { ...prev, [i]: true }));
-
   useEffect(() => {
     setIndex(0);
-    setLoadedMap({});
   }, [count]);
-
-  const isCurrentLoading = !loadedMap[index];
 
   useEffect(() => {
     if (count <= 1 || paused) return undefined;
@@ -251,9 +242,7 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
               className="w-full h-full object-contain p-1 mix-blend-multiply group-hover:scale-105 transition duration-500 select-none"
-              onLoad={() => markLoaded(i)}
               onError={(e) => {
-                markLoaded(i);
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "https://placehold.co/400x400?text=No+Image";
               }}
@@ -261,19 +250,6 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
           </div>
         ))}
       </div>
-
-      {/* Image slow/abhi load ho rahi hai -> spinner dikhao */}
-      {isCurrentLoading && (
-        <div
-          className="absolute inset-0 z-10 flex items-center justify-center"
-          style={{ background: "rgba(248,250,252,0.75)" }}
-        >
-          <span
-            className="h-6 w-6 rounded-full border-2 border-t-transparent animate-spin"
-            style={{ borderColor: `${STEEL} transparent ${STEEL} ${STEEL}` }}
-          />
-        </div>
-      )}
 
       {count > 1 && (
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/10">
