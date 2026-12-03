@@ -170,9 +170,18 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
   const swiped = useRef(false);
   const count = images.length;
 
+  // ========== PER-IMAGE LOADING SPINNER ==========
+  // Jab tak image (slow network / badi file) load nahi hoti, spinner dikhta hai
+  const [loadedMap, setLoadedMap] = useState({});
+  const markLoaded = (i) =>
+    setLoadedMap((prev) => (prev[i] ? prev : { ...prev, [i]: true }));
+
   useEffect(() => {
     setIndex(0);
+    setLoadedMap({});
   }, [count]);
+
+  const isCurrentLoading = !loadedMap[index];
 
   useEffect(() => {
     if (count <= 1 || paused) return undefined;
@@ -236,7 +245,9 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
               loading={i === 0 ? "eager" : "lazy"}
               draggable={false}
               className="w-full h-full object-contain p-1 mix-blend-multiply group-hover:scale-105 transition duration-500 select-none"
+              onLoad={() => markLoaded(i)}
               onError={(e) => {
+                markLoaded(i);
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "https://placehold.co/400x400?text=No+Image";
               }}
@@ -244,6 +255,19 @@ const ImageSlider = ({ images, alt, interval = 3000 }) => {
           </div>
         ))}
       </div>
+
+      {/* Image slow/abhi load ho rahi hai -> spinner dikhao */}
+      {isCurrentLoading && (
+        <div
+          className="absolute inset-0 z-10 flex items-center justify-center"
+          style={{ background: "rgba(248,250,252,0.75)" }}
+        >
+          <span
+            className="h-6 w-6 rounded-full border-2 border-t-transparent animate-spin"
+            style={{ borderColor: `${STEEL} transparent ${STEEL} ${STEEL}` }}
+          />
+        </div>
+      )}
 
       {count > 1 && (
         <div className="absolute bottom-1 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-black/10">
@@ -441,11 +465,22 @@ const Card = () => {
     );
   };
 
+  // 1 unit (single piece) ka price nikalta hai — pricing array mein jo bhi
+  // quantity ho, bulk/lower price nahi, hamesha 1 nos wali entry use hogi.
+  // Isi par aage discount apply hoga, taaki card par "1 unit ka offer price" dikhe.
   const getLowestPrice = (product) => {
-    if (product.pricing && product.pricing.length > 0) {
-      return Math.min(
-        ...product.pricing.map((item) => Number(item.price) || 0)
+    if (Array.isArray(product.pricing) && product.pricing.length > 0) {
+      const unitEntry = product.pricing.find(
+        (item) => Number(item.quantity) === 1
       );
+      if (unitEntry) return Number(unitEntry.price) || 0;
+
+      // "quantity: 1" na mile to sabse chhoti quantity wali entry lo
+      // (wo hi single-unit ke sabse kareeb hoti hai)
+      const sorted = [...product.pricing].sort(
+        (a, b) => (Number(a.quantity) || 0) - (Number(b.quantity) || 0)
+      );
+      return Number(sorted[0]?.price) || 0;
     }
     return Number(product.price || 0);
   };
