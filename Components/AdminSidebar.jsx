@@ -38,6 +38,7 @@ import {
   Bell,
   Mail,
   ChevronDown,
+  CreditCard,
 } from "lucide-react";
 
 /* ==========================================================================
@@ -64,6 +65,7 @@ const CARD_THEMES = [
   { tones: ["#a9c0ee", "#7c9be0", "#5a79c9", "#435fa8"], glow: "#7c9be0" }, // Inventory
   { tones: ["#cdb7ea", "#a98ad6", "#8664bd", "#6c4da0"], glow: "#a98ad6" }, // Update Products
   { tones: ["#a9dcc4", "#6fc2a0", "#3f9f7b", "#2d7f61"], glow: "#6fc2a0" }, // Orders
+  { tones: ["#c5e3a5", "#9ccf72", "#75b64a", "#5c9a36"], glow: "#9ccf72" }, // Payments
   { tones: ["#f2b6cf", "#e788b0", "#d15f90", "#b34876"], glow: "#e788b0" }, // Bills
   { tones: ["#9edbd8", "#61bfbc", "#3a9e9d", "#2b7f80"], glow: "#61bfbc" }, // Users
   { tones: ["#4b201b", "#6b2c20", "#903e24", "#b5572e"], glow: "#903e24" }, // Categories
@@ -832,6 +834,14 @@ const AdminDashboard = () => {
         icon: <ShoppingBag size={19} />,
         badge: "Sales",
         accent: "text-emerald-400 border-emerald-500/25 bg-emerald-500/10",
+      },
+      {
+        title: "Payments",
+        subtitle: "Check paid, pending & failed payments",
+        path: "/admin/payments",
+        icon: <CreditCard size={19} />,
+        badge: "Payments",
+        accent: "text-lime-400 border-lime-500/25 bg-lime-500/10",
       },
       {
         title: "Bills & Invoices",
