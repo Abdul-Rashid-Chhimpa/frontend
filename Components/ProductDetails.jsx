@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 // Product card is used only inside the You May Also Like carousel
-import { ProductCard } from "../Components/ProductCard";
+import { ProductCardSugg } from "../Components/ProductCard";
 import { ProductCard } from "../Components/ProductCard2";
 import { CoverflowCarousel } from "../Components/CoverflowCarousel";
 import axios from "axios";
@@ -1741,7 +1741,7 @@ const ProductDetails = () => {
       })}
 
       renderSlide={(slide) => (
-        <ProductCard
+        <ProductCardSugg
           imageUrl={slide.imageUrl}
           name={slide.name}
           tagline={slide.tagline}
