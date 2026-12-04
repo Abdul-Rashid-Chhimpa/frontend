@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 // Product card is used only inside the You May Also Like carousel
+import { ProductCard } from "../Components/ProductCard";
 import { ProductCard } from "../Components/ProductCard2";
 import { CoverflowCarousel } from "../Components/CoverflowCarousel";
 import axios from "axios";
@@ -1631,114 +1632,157 @@ const ProductDetails = () => {
           </aside>
         </div>
 
-        {/* =====================================================
-        NEW: YOU MAY ALSO LIKE (similar products)
-        ProductCard (product-card-2) sirf yahin use hua hai
-    ===================================================== */}
-        {similarLoading && (
-          <section className="mt-12 sm:mt-16" aria-label="Loading similar products">
-            <div className="h-7 w-52 rounded-lg bg-gray-200/70 animate-pulse mb-6" />
-            <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
-              {[0, 1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-72 rounded-xl border border-gray-100 bg-white/70 animate-pulse" />
-              ))}
-            </div>
-          </section>
-        )}
 
-        {!similarLoading && similarProducts.length > 0 && (
-          <section className="mt-12 sm:mt-16" aria-labelledby="pdx-similar-title">
-            <div className="mb-6 sm:mb-8 flex items-end justify-between gap-3">
-              <div>
-                <h2
-                  id="pdx-similar-title"
-                  className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-gray-900"
-                >
-                  You may also like
-                </h2>
-                <div className="mt-2 h-1 w-14 rounded-full bg-gradient-to-r from-indigo-600 to-amber-500" />
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate("/")}
-                className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:underline underline-offset-4 transition"
-              >
-                View all products
-              </button>
-            </div>
+{/* ================================================
+    YOU MAY ALSO LIKE - PREMIUM PRODUCT CAROUSEL
+================================================ */}
 
-            <CoverflowCarousel
-              slides={similarProducts.map((p) => {
-                const base = getUnitBasePrice(p);
-                const disc = getDiscountOf(p);
-                const finalPrice = disc > 0 && disc < 100
-                  ? Math.round(base * (1 - disc / 100))
-                  : base;
-                const hasOffer = disc > 0 && finalPrice < base;
-                const inStock = Number(p.stock) > 0;
+{similarLoading && (
+  <section className="mt-12 sm:mt-16">
+    <h2 className="mb-6 text-2xl font-extrabold text-gray-900">
+      You may also like
+    </h2>
 
-                const tagline = [p.brand, p.material].filter(Boolean).join(" · ") ||
-                  p.category ||
-                  "";
+    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      {[0, 1, 2, 3].map((i) => (
+        <div
+          key={i}
+          className="h-[370px] animate-pulse rounded-2xl border bg-gray-100"
+        />
+      ))}
+    </div>
+  </section>
+)}
 
-                const offerText = hasOffer
-                  ? p.discountNote
-                    ? `${disc}% OFF · ${p.discountNote}`
-                    : `${disc}% OFF`
-                  : inStock
-                    ? `${p.stock} in stock`
-                    : "Out of stock";
+{!similarLoading && similarProducts.length > 0 && (
+  <section
+    className="mt-12 sm:mt-16"
+    aria-labelledby="pdx-similar-title"
+  >
+    {/* Section heading */}
+    <div className="mb-6 flex items-end justify-between gap-3 sm:mb-8">
+      <div>
+        <span className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">
+          Handpicked for you
+        </span>
 
-                return {
-                  id: String(p._id || p.id),
-                  product: p,
-                  imageUrl: getProductImages(p)[0],
-                  name: p.name,
-                  tagline,
-                  price: finalPrice,
-                  originalPrice: hasOffer ? base : undefined,
-                  offerText,
-                };
-              })}
-              renderSlide={(slide) => (
-                <ProductCard
-                  imageUrl={slide.imageUrl}
-                  name={slide.name}
-                  tagline={slide.tagline}
-                  price={slide.price}
-                  originalPrice={slide.originalPrice}
-                  offerText={slide.offerText}
-                  className="h-full w-full cursor-pointer p-3 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                  role="link"
-                  tabIndex={0}
-                  onClick={() => openSimilarProduct(slide.product)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      openSimilarProduct(slide.product);
-                    }
-                  } } />
-              )}
-              getSlideKey={(slide) => slide.id}
-              cardWidth="clamp(210px, 27vw, 300px)"
-              cardHeight="390px"
-              rotate={38}
-              depth={0.48}
-              perspective={3.2}
-              falloff={0.62}
-              fade={0.13}
-              gap={0.08}
-              loop
-              showNavigation
-              showPagination
-              label="You may also like products"
-              className="w-full"
-              cardClassName="rounded-2xl"
-            />
-          </section>
-        )}
+        <h2
+          id="pdx-similar-title"
+          className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl"
+        >
+          You may also like
+        </h2>
+
+        <p className="mt-2 max-w-lg text-sm text-gray-500">
+          Discover more products selected based on your
+          current product.
+        </p>
+
+        <div className="mt-3 h-1 w-16 rounded-full bg-gradient-to-r from-indigo-600 to-amber-500" />
+      </div>
+
+      <button
+        type="button"
+        onClick={() => navigate("/")}
+        className="shrink-0 text-xs font-semibold text-indigo-600 transition hover:text-indigo-800 hover:underline sm:text-sm"
+      >
+        View all products →
+      </button>
+    </div>
+
+    {/* 3D Coverflow */}
+    <CoverflowCarousel
+      slides={similarProducts.map((p) => {
+        const base = getUnitBasePrice(p);
+        const disc = getDiscountOf(p);
+
+        const finalPrice =
+          disc > 0 && disc < 100
+            ? Math.round(base * (1 - disc / 100))
+            : base;
+
+        const hasOffer =
+          disc > 0 && finalPrice < base;
+
+        const stock = Math.max(
+          0,
+          Number(p.stock) || 0
+        );
+
+        const tagline = [
+          p.brand,
+          p.material,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        const offerText = hasOffer
+          ? p.discountNote
+            ? `${disc}% OFF · ${p.discountNote}`
+            : `${disc}% OFF`
+          : stock > 0
+            ? `${stock} units available`
+            : "Currently unavailable";
+
+        return {
+          id: String(p._id || p.id),
+          product: p,
+          imageUrl: getProductImages(p)[0],
+          name: p.name || "Product",
+          tagline,
+          category: p.category || "",
+          price: finalPrice,
+          originalPrice: hasOffer ? base : undefined,
+          offerText,
+          rating: Math.min(5, Math.max(0, getRating(p))),
+          reviewCount: getReviewCount(p),
+          stock,
+        };
+      })}
+
+      renderSlide={(slide) => (
+        <ProductCard
+          imageUrl={slide.imageUrl}
+          name={slide.name}
+          tagline={slide.tagline}
+          category={slide.category}
+          price={slide.price}
+          originalPrice={slide.originalPrice}
+          offerText={slide.offerText}
+          rating={slide.rating}
+          reviewCount={slide.reviewCount}
+          stock={slide.stock}
+          className="h-full w-full"
+          role="link"
+          tabIndex={0}
+          onClick={() =>
+            openSimilarProduct(slide.product)
+          }
+        />
+      )}
+
+      getSlideKey={(slide) => slide.id}
+
+      cardWidth="clamp(230px, 27vw, 300px)"
+      cardHeight="390px"
+
+      rotate={38}
+      depth={0.48}
+      perspective={3.2}
+      falloff={0.62}
+      fade={0.13}
+      gap={0.08}
+
+      loop={true}
+      showNavigation={true}
+      showPagination={true}
+
+      label="You may also like products"
+      className="w-full"
+      cardClassName="rounded-2xl"
+    />
+  </section>
+)}
 
       {/* =====================================================
         FULL SCREEN IMAGE VIEWER
