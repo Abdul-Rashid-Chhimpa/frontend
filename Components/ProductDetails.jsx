@@ -44,8 +44,8 @@ import {
 
 import { CartContext } from "../Components/Context";
 // Product card is used only inside the You May Also Like carousel
-import { ProductCardSugg } from "../Components/ProductCard";
-import { ProductCard } from "../Components/ProductCard2";
+import { ProductCard } from "../Components/ProductCard";
+import { ProductCardSugg } from "../Components/ProductCard2";
 import { CoverflowCarousel } from "../Components/CoverflowCarousel";
 import axios from "axios";
 
@@ -1742,7 +1742,7 @@ const ProductDetails = () => {
       })}
 
       renderSlide={(slide) => (
-        <ProductCardSugg
+        <ProductCard
           imageUrl={slide.imageUrl}
           name={slide.name}
           tagline={slide.tagline}
