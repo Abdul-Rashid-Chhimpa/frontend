@@ -41,6 +41,7 @@ import {
   Phone,
   Info,
 } from "lucide-react";
+
 import { CartContext } from "../Components/Context";
 // Product card is used only inside the You May Also Like carousel
 import { ProductCardSugg } from "../Components/ProductCard";
