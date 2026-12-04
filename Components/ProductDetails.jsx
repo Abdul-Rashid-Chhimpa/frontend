@@ -2083,12 +2083,15 @@ const ProductDetails = () => {
           box-shadow: 0 0 70px rgba(255,255,255,.55);
           pointer-events: none;
         }
+        @media (max-width: 639px) {
+          .pdx-stage { height: min(78svh, 620px); min-height: 500px; }
+        }
         @media (min-width: 640px) {
-          .pdx-stage { height: 540px; }
+          .pdx-stage { height: 620px; }
           .pdx-stage::before { width: min(30%, 390px); }
         }
         @media (min-width: 1024px) {
-          .pdx-stage { height: 600px; }
+          .pdx-stage { height: 660px; }
           .pdx-stage::before { width: min(26%, 390px); }
         }
         @media (pointer: fine) { .pdx-stage { cursor: zoom-in; } }
@@ -2119,16 +2122,20 @@ const ProductDetails = () => {
         .pdx-tilt { transform-style: preserve-3d; }
 
         .pdx-shoe {
+          /* Use a real, bounded image box. The source image is scaled INSIDE
+             this box, so portrait product photos cannot extend below the hero. */
           position: absolute;
           left: 50%;
-          top: 49%;
-          width: auto;
-          height: auto;
-          max-width: 76%;
-          max-height: 82%;
-          translate: -50% -50%;
+          top: 0;
+          width: min(72vw, 560px);
+          height: 100%;
+          max-width: none;
+          max-height: none;
+          box-sizing: border-box;
+          padding: 112px 10px 76px;
+          translate: -50% 0;
           object-fit: contain;
-          object-position: center;
+          object-position: center center;
           mix-blend-mode: multiply;
           filter: drop-shadow(0 18px 18px rgba(25, 25, 40, .10));
         }
@@ -2160,13 +2167,17 @@ const ProductDetails = () => {
           .pdx-stage::before { width: 48%; }
           .pdx-word { top: 10%; font-size: clamp(42px, 13vw, 76px); }
           .pdx-shoe {
-            width: auto;
-            height: auto;
-            max-width: 92%;
-            max-height: 76%;
-            top: 52%;
+            left: 50%;
+            top: 0;
+            width: min(100%, 460px);
+            height: 100%;
+            max-width: none;
+            max-height: none;
+            padding: 104px 8px 82px;
+            box-sizing: border-box;
+            translate: -50% 0;
             object-fit: contain;
-            object-position: center;
+            object-position: center center;
           }
           .pdx-sheen { left: 8%; right: 8%; }
           .pdx-floor { left: 12%; right: 12%; bottom: 8%; }
