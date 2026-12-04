@@ -428,9 +428,9 @@ const ShoppingCart = () => {
           : null;
         toast.error(
           until
-            ? `Payment 3 baar fail hone ki wajah se block hai. ${until} ke baad try karein.`
+            ? ` Payments are blocked because your payment failed 3 times. Please try again after ${until}. `
             : err.response.data.message ||
-                "Payment 24 ghante ke liye block hai.",
+                "Payments are blocked for 24 hours. Please try again later.",
           { duration: 6000 }
         );
       } else {
