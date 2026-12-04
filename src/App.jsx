@@ -31,6 +31,7 @@ import AdminAnalytics from "../Components/AdminAnalytics";
 import AdminBills from "../Components/AdminBills";
 import AdminBannerManager from "../Components/AdminBannerManager";
 import Admin3DProductUploader from "../Components/Admin3DProductUploader"; // ✅ Imported 3D & 360 Product Studio Uploader
+import AdminPayments from "../Components/AdminPayments"; // adjust the path
 
 import ProtectedRoute from "../Components/ProtectedRoute";
 import NotFound from "../Components/NotFound";
@@ -191,6 +192,16 @@ function App() {
             element={
               <ProtectedRoute adminOnly>
                 <Admin3DProductUploader />
+              </ProtectedRoute>
+            }
+          />
+           {/* Payment Status */}
+           
+     <Route
+            path="/admin/payments"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminPayments />
               </ProtectedRoute>
             }
           />
