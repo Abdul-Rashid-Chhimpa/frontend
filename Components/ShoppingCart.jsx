@@ -267,7 +267,9 @@ const ShoppingCart = () => {
   };
 
   // ======================================================
-  // CHECKOUT HANDLER (FIXED)
+  // CHECKOUT HANDLER
+  // Ab DB mein order PAYMENT SUCCESS ke baad hi banega (backend banayega).
+  // Yahan sirf order ka data payment session ke saath bheja jata hai.
   // ======================================================
   const checkoutHandler = async () => {
     if (loading) return;
@@ -345,17 +347,19 @@ const ShoppingCart = () => {
           user.shippingAddress?.postalCode,
       };
 
-      // ---------- ORDER DATA ----------
-      // IMPORTANT: status is set to "Pending Payment"
-      // MyOrders page should only show orders with status Confirmed / Paid / Processing
-      const orderData = {
+      // ---------- ORDER PAYLOAD ----------
+      // Ye data DB mein abhi save NAHI hota.
+      // Backend ise PendingPayment mein rakhta hai aur payment success hone
+      // par hi real Order banata hai.
+      // NOTE: status value apne Order schema ke enum se match kar lena
+      // (jo status MyOrders mein dikhta hai, jaise "Confirmed")
+      const orderPayload = {
         userId: user._id,
         customerName: user.name,
         customerEmail,
         customerPhone,
         shippingAddress,
-        status: "Pending Payment", // ← KEY FIX
-        paymentStatus: "pending", // ← KEY FIX
+        status: "Confirmed",
         items: cart.map((item) => {
           const gstRate =
             item.gst !== undefined && item.gst !== "" && Number(item.gst) > 0
@@ -386,15 +390,7 @@ const ShoppingCart = () => {
         totalAmount: Number(grandTotal),
       };
 
-      // 1. Create order with Pending status
-      const { data: dbOrderData } = await axios.post(
-        "https://backend-3-axez.onrender.com/api/orders/create",
-        orderData
-      );
-
-      const dbOrderId = dbOrderData?.order?._id || `ORD-${Date.now()}`;
-
-      // 2. Create Cashfree payment session
+      // Sirf payment session banao (DB order nahi)
       const { data: paymentSessionRes } = await axios.post(
         "https://backend-3-axez.onrender.com/api/payments/create-session",
         {
@@ -403,15 +399,13 @@ const ShoppingCart = () => {
           customerName: user.name,
           customerEmail,
           customerPhone,
-          orderId: dbOrderId,
+          orderPayload,
         }
       );
 
       if (paymentSessionRes?.success && paymentSessionRes?.payment_session_id) {
-        // Do NOT clear cart here
-        // Do NOT show success popup here
-        // User will be redirected to Cashfree
-
+        // Cart yahan clear NAHI karna, success popup bhi nahi.
+        // Cart order-status page par payment SUCCESS verify hone ke baad clear karo.
         await cashfree.checkout({
           paymentSessionId: paymentSessionRes.payment_session_id,
           redirectTarget: "_self",
@@ -423,9 +417,27 @@ const ShoppingCart = () => {
       }
     } catch (err) {
       console.error("Checkout error:", err);
-      toast.error(
-        err.response?.data?.message || "Unable to proceed to payment"
-      );
+
+      // 24 ghante ka payment block (3 baar payment fail hone par)
+      if (err.response?.status === 429 && err.response?.data?.blocked) {
+        const until = err.response.data.blockedUntil
+          ? new Date(err.response.data.blockedUntil).toLocaleString("en-IN", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })
+          : null;
+        toast.error(
+          until
+            ? `Payment 3 baar fail hone ki wajah se block hai. ${until} ke baad try karein.`
+            : err.response.data.message ||
+                "Payment 24 ghante ke liye block hai.",
+          { duration: 6000 }
+        );
+      } else {
+        toast.error(
+          err.response?.data?.message || "Unable to proceed to payment"
+        );
+      }
     } finally {
       setLoading(false);
     }
