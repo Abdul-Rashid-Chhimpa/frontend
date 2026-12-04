@@ -44,7 +44,7 @@ import {
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
 // NEW: "You may also like" section ke liye card (sirf yahin use hota hai)
-import { ProductCard } from "@/components/ui/product-card-2";
+import { ProductCard } from "../Components/ProductCard2";
 import axios from "axios";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
