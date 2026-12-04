@@ -2045,58 +2045,120 @@ const ProductDetails = () => {
         .pdx-hero img { max-width: none; display: block; }
 
         .pdx-bg {
-          position: absolute; inset: 0; z-index: -1; opacity: 0;
-          transition: opacity 0.8s ease; pointer-events: none;
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          opacity: 0;
+          transition: opacity 0.8s ease;
+          pointer-events: none;
           background:
-            radial-gradient(60% 72% at calc(50% + var(--mx, 0%)) calc(52% + var(--my, 0%)),
-              var(--t), transparent 70%),
+            radial-gradient(
+              48% 72% at calc(50% + var(--mx, 0%)) calc(52% + var(--my, 0%)),
+              color-mix(in srgb, var(--t, #7775f5) 42%, transparent),
+              transparent 72%
+            ),
             #f6f7fb;
         }
-        /* opacity does the "tint strength" job that color-mix() would have,
-           without depending on a CSS function some browsers don't support */
-        .pdx-bg[data-on="true"] { opacity: 0.55; }
+        .pdx-bg[data-on="true"] { opacity: 0.72; }
 
-        .pdx-stage { position: relative; height: 420px; touch-action: pan-y; user-select: none; }
-        @media (min-width: 640px) { .pdx-stage { height: 460px; } }
-        @media (min-width: 1024px) { .pdx-stage { height: 560px; } }
+        .pdx-stage {
+          position: relative;
+          height: 420px;
+          overflow: hidden;
+          touch-action: pan-y;
+          user-select: none;
+          isolation: isolate;
+        }
+        /* White product-photo strip, like the supplied reference. */
+        .pdx-stage::before {
+          content: "";
+          position: absolute;
+          z-index: 0;
+          top: 0;
+          bottom: 0;
+          left: 50%;
+          width: min(34%, 390px);
+          transform: translateX(-50%);
+          background: linear-gradient(180deg, rgba(255,255,255,.98), rgba(255,255,255,.88));
+          box-shadow: 0 0 70px rgba(255,255,255,.55);
+          pointer-events: none;
+        }
+        @media (min-width: 640px) {
+          .pdx-stage { height: 460px; }
+          .pdx-stage::before { width: min(30%, 390px); }
+        }
+        @media (min-width: 1024px) {
+          .pdx-stage { height: 520px; }
+          .pdx-stage::before { width: min(26%, 390px); }
+        }
         @media (pointer: fine) { .pdx-stage { cursor: zoom-in; } }
 
         .pdx-word {
-          position: absolute; left: 50%; top: 4%; translate: -50% 0;
-          font-weight: 800; letter-spacing: -0.04em; text-transform: uppercase;
-          white-space: nowrap; line-height: 1; max-width: 100%; overflow: hidden;
-          font-size: clamp(54px, 11vw, 140px);
-          color: var(--t, #6366f1);
-          opacity: 0.22;
+          position: absolute;
+          z-index: 1;
+          left: 50%;
+          top: 5%;
+          translate: -50% 0;
+          max-width: 96%;
+          overflow: hidden;
+          font-size: clamp(54px, 10.5vw, 138px);
+          line-height: 1;
+          font-weight: 850;
+          letter-spacing: -0.055em;
+          text-transform: uppercase;
+          white-space: nowrap;
+          color: #625ee8;
+          opacity: .96;
           pointer-events: none;
+          user-select: none;
         }
         .pdx-hero { --t: #6366f1; }
 
         .pdx-float, .pdx-tilt { position: absolute; inset: 0; }
+        .pdx-float { z-index: 2; }
         .pdx-tilt { transform-style: preserve-3d; }
 
-        /* Product image scaled to fill the banner's width/height while
-           staying fully visible (no cropping); the white photo background
-           blends into the colored tint behind it via multiply. */
         .pdx-shoe {
           position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
+          left: 50%;
+          top: 49%;
+          width: 49%;
+          height: 88%;
+          translate: -50% -50%;
           object-fit: contain;
           mix-blend-mode: multiply;
+          filter: drop-shadow(0 18px 18px rgba(25, 25, 40, .10));
         }
 
         .pdx-floor {
-          position: absolute; left: 22%; right: 22%; bottom: 5%; height: 7%;
+          position: absolute;
+          z-index: 0;
+          left: 22%;
+          right: 22%;
+          bottom: 5%;
+          height: 7%;
           border-radius: 50%;
-          background: radial-gradient(closest-side, rgba(0,0,0,0.22), transparent);
-          filter: blur(5px);
+          background: radial-gradient(closest-side, rgba(0,0,0,.22), transparent);
+          filter: blur(6px);
+          pointer-events: none;
         }
         .pdx-sheen {
-          position: absolute; left: 9%; right: 9%; top: 8%; bottom: 14%;
-          pointer-events: none; border-radius: 1rem;
-          background: linear-gradient(100deg, transparent 40%, rgba(255,255,255,0.55) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat;
+          position: absolute;
+          z-index: 3;
+          left: 25%;
+          right: 25%;
+          top: 8%;
+          bottom: 14%;
+          pointer-events: none;
+          border-radius: 1rem;
+          background: linear-gradient(100deg, transparent 40%, rgba(255,255,255,.55) 50%, transparent 60%) 130% 0 / 300% 100% no-repeat;
+        }
+        @media (max-width: 639px) {
+          .pdx-stage::before { width: 48%; }
+          .pdx-word { top: 10%; font-size: clamp(42px, 13vw, 76px); }
+          .pdx-shoe { width: 82%; height: 78%; top: 52%; }
+          .pdx-sheen { left: 8%; right: 8%; }
+          .pdx-floor { left: 12%; right: 12%; bottom: 8%; }
         }
 
         .pdx-loupe {
