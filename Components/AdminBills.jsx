@@ -100,6 +100,8 @@ const AdminBills = () => {
     ifscCode: "IDFB0043314",
     bankAddress: "NAGAUR-341001 (RAJ)",
     proprietor: "Mohammed Arif",
+    // TODO: apna sahi UPI ID yahan daalein (jaise screenshot me dikhaya gaya hai)
+    upiId: "pedwalifecreation4u@idfcfirst",
   };
 
   // ====================================================
@@ -306,7 +308,7 @@ const AdminBills = () => {
   };
 
   // ====================================================
-  // SHIPPING FEE
+  // SHIPPING / TRANSPORT FEE
   // ====================================================
   const extractShippingFee = (order) => {
     let fee = Number(
@@ -368,6 +370,12 @@ const AdminBills = () => {
     const casesText =
       Number(order.casesNumber) > 0 ? String(order.casesNumber) : "_______________";
 
+    // Transport charge shown as "-" when there isn't one, as a plain string when there is.
+    const transportChargeDisplay =
+      shippingFee > 0
+        ? `Rs. ${shippingFee.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+        : "-";
+
     let itemsTableRows = "";
     let calculatedItemsTotal = 0;
     let calculatedTotalGstAmount = 0;
@@ -399,40 +407,18 @@ const AdminBills = () => {
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
+          <td style="text-align:center;">-</td>
         </tr>
       `;
     });
 
-    let rowCounter = itemsList.length + 1;
-    if (shippingFee > 0) {
-      itemsTableRows += `
-        <tr>
-          <td style="text-align:center;">${rowCounter}</td>
-          <td>Delivery / Shipping Charge</td>
-          <td style="text-align:center;">9965</td>
-          <td style="text-align:center;">1</td>
-          <td style="text-align:center;">NOS</td>
-          <td style="text-align:right;">Rs. ${shippingFee.toFixed(2)}</td>
-          <td style="text-align:right;font-weight:bold;">Rs. ${shippingFee.toFixed(2)}</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">0%</td>
-          <td style="text-align:right;">Rs. 0.00</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-        </tr>
-      `;
-    }
-
-    const totalFilledRows = itemsList.length + (shippingFee > 0 ? 1 : 0);
+    const totalFilledRows = itemsList.length;
     const minRows = Math.max(10, totalFilledRows);
     for (let i = totalFilledRows; i < minRows; i++) {
       itemsTableRows += `
         <tr>
           <td>&nbsp;</td>
-          <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
         </tr>
       `;
     }
@@ -445,6 +431,16 @@ const AdminBills = () => {
     const customerAddress = order.shippingAddress?.address || order.user?.address || "N/A";
     const customerState = order.shippingAddress?.state || order.user?.state || "Rajasthan";
     const customerGstin = order.gstin || order.user?.gstin || "N/A";
+
+    // Payment QR code (UPI deep link) — pre-filled with amount so the customer can scan & pay directly.
+    const upiString = `upi://pay?pa=${encodeURIComponent(
+      companyDetails.upiId
+    )}&pn=${encodeURIComponent(companyDetails.name)}&am=${finalGrandTotal.toFixed(
+      2
+    )}&cu=INR&tn=${encodeURIComponent("Invoice " + invoiceNumber)}`;
+    const qrCodeImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=0&data=${encodeURIComponent(
+      upiString
+    )}`;
 
     const htmlContent = `
     <!DOCTYPE html>
@@ -470,8 +466,12 @@ const AdminBills = () => {
         .total-row td { font-weight: bold; }
         .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
         .summary-table td { border: 1px solid #000; padding: 4px; font-size: 11px; }
-        .footer-grid { display: grid; grid-template-columns: 1.5fr 1fr; border: 1px solid #000; margin-top: 5px; }
+        .footer-grid { display: grid; grid-template-columns: 1.4fr 0.9fr 1fr; border: 1px solid #000; margin-top: 5px; }
         .footer-left { border-right: 1px solid #000; padding: 5px; }
+        .footer-qr { border-right: 1px solid #000; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        .footer-qr img { width: 110px; height: 110px; }
+        .footer-qr .qr-caption { font-weight: bold; margin-top: 4px; font-size: 10px; }
+        .footer-qr .qr-upi { font-size: 9px; color: #333; margin-top: 2px; word-break: break-all; }
         .footer-right { padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
         @media print { body { padding: 0; } .invoice-container { border: 2px solid #000; } }
       </style>
@@ -526,6 +526,7 @@ const AdminBills = () => {
               <th colspan="2">GST</th>
               <th colspan="2">CGST / SGST</th>
               <th colspan="2">IGST</th>
+              <th rowspan="2">Transport Charge</th>
             </tr>
             <tr>
               <th>Rate</th><th>Amount</th><th>CGST</th><th>SGST</th><th>Rate</th><th>Amount</th>
@@ -544,13 +545,26 @@ const AdminBills = () => {
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
+              <td style="text-align:center;font-weight:bold;">${transportChargeDisplay}</td>
             </tr>
           </tbody>
         </table>
 
         <table class="summary-table">
           <tr>
-            <td style="width:200px;font-weight:bold;">Total Invoice Value (in figure)</td>
+            <td style="width:200px;font-weight:bold;">Total Taxable Value</td>
+            <td style="font-weight:bold;">Rs. ${calculatedItemsTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          </tr>
+          <tr>
+            <td style="font-weight:bold;">Total GST Amount</td>
+            <td style="font-weight:bold;">Rs. ${calculatedTotalGstAmount.toFixed(2)}</td>
+          </tr>
+          <tr>
+            <td style="font-weight:bold;">Total Transportation Charge</td>
+            <td style="font-weight:bold;">${transportChargeDisplay}</td>
+          </tr>
+          <tr>
+            <td style="font-weight:bold;">Total Invoice Value (in figure)</td>
             <td style="font-weight:bold;font-size:12px;">Rs. ${finalGrandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
           </tr>
           <tr>
@@ -571,6 +585,11 @@ const AdminBills = () => {
             IFSC CODE : ${companyDetails.ifscCode}<br/>
             BANK: ${companyDetails.bankName}<br/>
             ADDRESS: ${companyDetails.bankAddress}
+          </div>
+          <div class="footer-qr">
+            <img src="${qrCodeImgUrl}" alt="Scan to pay" />
+            <div class="qr-caption">SCAN TO PAY</div>
+            <div class="qr-upi">UPI ID: ${companyDetails.upiId}</div>
           </div>
           <div class="footer-right">
             <div><strong>For: ${companyDetails.name}</strong></div>
