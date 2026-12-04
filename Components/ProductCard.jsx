@@ -15,7 +15,7 @@ const formatPrice = (value) =>
     maximumFractionDigits: 2,
   })}`;
 
-export function ProductCardSugg({
+export function ProductCard({
   imageUrl,
   name,
   tagline,
@@ -223,4 +223,4 @@ export function ProductCardSugg({
   );
 }
 
-export default ProductCardSugg;
+export default ProductCard;
