@@ -64,7 +64,7 @@ const ShoppingCart = () => {
 
   const getStock = (item) => {
     const s = Number(item.stock);
-    if (!Number.isFinite(s) || s < 0) return null; // unknown stock
+    if (!Number.isFinite(s) || s < 0) return null;
     return s;
   };
 
@@ -81,13 +81,7 @@ const ShoppingCart = () => {
   };
 
   // ======================================================
-  // TRANSPORT CHARGE (per product line, quantity-tier based)
-  // ------------------------------------------------------
-  // Product ke pricing tiers me jo transportCharge hota hai wo yahan use hota hai.
-  // Cart me quantity jis tier me aati hai, usi tier ka charge lagta hai.
-  // Pricing tiers cart item me na ho to add-to-cart ke time save hua
-  // item.transportCharge / selectedOption.transportCharge use hota hai.
-  // Ye charge product ke us line ke liye ek baar lagta hai (per unit nahi).
+  // TRANSPORT CHARGE
   // ======================================================
   const getTransportCharge = (item) => {
     const qty = Number(item.quantity || 1);
@@ -137,7 +131,6 @@ const ShoppingCart = () => {
       return;
     }
 
-    // Near stock warning (optional soft tip)
     if (stock !== null && qty + 1 >= stock) {
       toast.success(`Max stock reached (${stock} units)`, { duration: 1800 });
     }
@@ -170,18 +163,15 @@ const ShoppingCart = () => {
     }, 0);
   }, [cart]);
 
-  // NEW: saare products ka total transport charge
   const transportTotal = useMemo(() => {
     return cart.reduce((total, item) => total + getTransportCharge(item), 0);
   }, [cart]);
 
-  // NEW: how many items have a transport charge (summary me dikhane ke liye)
   const transportItemsCount = useMemo(
     () => cart.filter((item) => getTransportCharge(item) > 0).length,
     [cart]
   );
 
-  // Grand Total = Subtotal + GST + Transport
   const grandTotal = useMemo(
     () => Math.round(subTotal + gst + transportTotal),
     [subTotal, gst, transportTotal]
@@ -276,6 +266,9 @@ const ShoppingCart = () => {
     );
   };
 
+  // ======================================================
+  // CHECKOUT HANDLER (FIXED)
+  // ======================================================
   const checkoutHandler = async () => {
     if (loading) return;
 
@@ -299,7 +292,6 @@ const ShoppingCart = () => {
         return;
       }
 
-      // Redirect users with incomplete delivery profile to Profile.
       if (!isProfileComplete(user)) {
         localStorage.setItem("checkoutAfterProfile", "true");
         toast.error("Please complete your profile and delivery address first");
@@ -307,7 +299,7 @@ const ShoppingCart = () => {
         return;
       }
 
-      // Validate stock before creating the order.
+      // Validate stock
       for (const item of cart) {
         const stock = getStock(item);
         const qty = Number(item.quantity || 1);
@@ -326,7 +318,7 @@ const ShoppingCart = () => {
       }
 
       if (!cashfree) {
-        toast.error("Payment gateway initializing. Please try again in a moment.");
+        toast.error("Payment gateway is still initializing. Please try again.");
         return;
       }
 
@@ -334,6 +326,7 @@ const ShoppingCart = () => {
 
       const customerEmail = user.email || "customer@pedwal.in";
       const customerPhone = user.phone || user.mobile || user.contactNumber;
+
       const shippingAddress = {
         name: user.name,
         phone: customerPhone,
@@ -352,12 +345,17 @@ const ShoppingCart = () => {
           user.shippingAddress?.postalCode,
       };
 
+      // ---------- ORDER DATA ----------
+      // IMPORTANT: status is set to "Pending Payment"
+      // MyOrders page should only show orders with status Confirmed / Paid / Processing
       const orderData = {
         userId: user._id,
         customerName: user.name,
         customerEmail,
         customerPhone,
         shippingAddress,
+        status: "Pending Payment", // ← KEY FIX
+        paymentStatus: "pending", // ← KEY FIX
         items: cart.map((item) => {
           const gstRate =
             item.gst !== undefined && item.gst !== "" && Number(item.gst) > 0
@@ -376,7 +374,6 @@ const ShoppingCart = () => {
             gstRate,
             gstAmount: Math.round(itemGst),
             lineTotal,
-            // NEW: is product line ka transport charge
             transportCharge: getTransportCharge(item),
             selectedOption: item.selectedOption || null,
             hsnCode: item.hsnCode || "",
@@ -385,12 +382,11 @@ const ShoppingCart = () => {
         totalItems,
         subTotal,
         gst: Math.round(gst),
-        // NEW: total transport charge (grand total me included hai)
         transportCharge: Math.round(transportTotal),
         totalAmount: Number(grandTotal),
       };
 
-      // Create the order in backend
+      // 1. Create order with Pending status
       const { data: dbOrderData } = await axios.post(
         "https://backend-3-axez.onrender.com/api/orders/create",
         orderData
@@ -398,7 +394,7 @@ const ShoppingCart = () => {
 
       const dbOrderId = dbOrderData?.order?._id || `ORD-${Date.now()}`;
 
-      // Create Cashfree payment session
+      // 2. Create Cashfree payment session
       const { data: paymentSessionRes } = await axios.post(
         "https://backend-3-axez.onrender.com/api/payments/create-session",
         {
@@ -411,17 +407,11 @@ const ShoppingCart = () => {
         }
       );
 
-      if (
-        paymentSessionRes?.success &&
-        paymentSessionRes?.payment_session_id
-      ) {
-        setConfirmedOrderData({
-          orderId: paymentSessionRes.order_id || dbOrderId,
-          totalAmount: grandTotal,
-          totalItems,
-        });
+      if (paymentSessionRes?.success && paymentSessionRes?.payment_session_id) {
+        // Do NOT clear cart here
+        // Do NOT show success popup here
+        // User will be redirected to Cashfree
 
-        // Do not clear the cart here; payment is not confirmed yet.
         await cashfree.checkout({
           paymentSessionId: paymentSessionRes.payment_session_id,
           redirectTarget: "_self",
@@ -622,8 +612,6 @@ const ShoppingCart = () => {
                         : 0;
                     const isNew = isNewProduct(item);
                     const offerText = getOfferLabel(item);
-
-                    // NEW: is product ka transport charge
                     const itemTransport = getTransportCharge(item);
 
                     return (
@@ -690,7 +678,6 @@ const ShoppingCart = () => {
                           )}
 
                           <div className="mt-2 flex flex-wrap items-center gap-2">
-                            {/* STOCK badge only — not cart qty (avoids double units) */}
                             {stock !== null && (
                               <span
                                 className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full"
@@ -724,7 +711,6 @@ const ShoppingCart = () => {
                                 GST: {itemGstRate}%
                               </span>
                             )}
-                            {/* NEW: transport charge badge (sirf jinka charge hai) */}
                             {itemTransport > 0 && (
                               <span
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border"
@@ -792,19 +778,11 @@ const ShoppingCart = () => {
                                     background: SURFACE_MUTED,
                                     color: INK,
                                   }}
-                                  title={
-                                    isOutOfStock
-                                      ? "Out of stock"
-                                      : isAtMax
-                                      ? `Max ${stock} units`
-                                      : "Add one"
-                                  }
                                 >
                                   <Plus size={14} />
                                 </button>
                               </div>
 
-                              {/* Stock messages */}
                               {isOutOfStock && (
                                 <p className="text-[11px] font-semibold text-red-600 flex items-center gap-1">
                                   <AlertTriangle size={11} />
@@ -837,7 +815,6 @@ const ShoppingCart = () => {
                               >
                                 ₹{lineTotal.toLocaleString()}
                               </p>
-                              {/* NEW: line total ke neeche transport alag se */}
                               {itemTransport > 0 && (
                                 <p
                                   className="text-[11px] font-semibold mt-0.5"
@@ -916,7 +893,6 @@ const ShoppingCart = () => {
                     </div>
                   )}
 
-                  {/* NEW: TRANSPORT CHARGE (sirf tab jab kisi product ka charge ho) */}
                   {transportTotal > 0 && (
                     <div
                       className="rounded-xl px-3 py-2.5 border"
@@ -933,7 +909,9 @@ const ShoppingCart = () => {
                           <Truck size={15} />
                           Transport charge
                         </span>
-                        <span>+ ₹{Math.round(transportTotal).toLocaleString()}</span>
+                        <span>
+                          + ₹{Math.round(transportTotal).toLocaleString()}
+                        </span>
                       </div>
                       <p
                         className="text-[11px] mt-1"
@@ -941,7 +919,6 @@ const ShoppingCart = () => {
                       >
                         {transportItemsCount} product
                         {transportItemsCount !== 1 ? "s" : ""} par lagu
-                        (quantity ke hisaab se)
                       </p>
                     </div>
                   )}
@@ -982,7 +959,7 @@ const ShoppingCart = () => {
         </div>
       )}
 
-      {/* ORDER POPUP */}
+      {/* ORDER SUCCESS POPUP (only after successful payment) */}
       {showOrderPopup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
           <div
