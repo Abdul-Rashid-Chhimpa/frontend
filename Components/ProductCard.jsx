@@ -1,7 +1,6 @@
 
 import React from "react";
 import {
-  Star,
   ShoppingCart,
   Tag,
   PackageCheck,
@@ -24,18 +23,15 @@ export function ProductCardSugg({
   price,
   originalPrice,
   offerText,
-  rating = 0,
-  reviewCount = 0,
   stock = 0,
   className,
-  role = "link",
-  tabIndex = 0,
   onClick,
-  onKeyDown,
+  onViewDetails,
+  onAddToCart,
 }) {
-  const safeRating = Math.min(5, Math.max(0, Number(rating) || 0));
   const safePrice = Number(price) || 0;
   const safeOriginalPrice = Number(originalPrice) || 0;
+  const safeStock = Number(stock) || 0;
 
   const hasDiscount = safeOriginalPrice > safePrice;
 
@@ -45,41 +41,42 @@ export function ProductCardSugg({
       )
     : 0;
 
-  const isOutOfStock = Number(stock) <= 0;
+  const isOutOfStock = safeStock <= 0;
 
-  const handleKeyDown = (event) => {
-    if (
-      (event.key === "Enter" || event.key === " ") &&
-      onClick
-    ) {
-      event.preventDefault();
+  const handleViewDetails = (event) => {
+    event.stopPropagation();
+
+    if (onViewDetails) {
+      onViewDetails();
+    } else if (onClick) {
       onClick();
     }
+  };
 
-    onKeyDown?.(event);
+  const handleAddToCart = (event) => {
+    event.stopPropagation();
+
+    if (isOutOfStock) return;
+
+    if (onAddToCart) {
+      onAddToCart();
+    }
   };
 
   return (
     <div
-      role={role}
-      tabIndex={tabIndex}
-      onClick={onClick}
-      onKeyDown={handleKeyDown}
       className={cn(
         "group relative flex h-full w-full flex-col",
         "overflow-hidden rounded-2xl border border-slate-200",
         "bg-white shadow-sm transition-all duration-300",
         "hover:-translate-y-1 hover:border-indigo-200",
         "hover:shadow-xl hover:shadow-indigo-100/60",
-        "focus-visible:outline-none focus-visible:ring-2",
-        "focus-visible:ring-indigo-500 focus-visible:ring-offset-2",
-        "cursor-pointer",
         className
       )}
     >
-      {/* Product image */}
+      {/* Product Image */}
       <div className="relative m-3 overflow-hidden rounded-xl bg-slate-50">
-        <div className="relative flex h-[205px] items-center justify-center overflow-hidden sm:h-[225px]">
+        <div className="flex h-[220px] w-full items-center justify-center overflow-hidden sm:h-[240px]">
           <img
             src={imageUrl || FALLBACK_IMAGE}
             alt={name || "Product"}
@@ -89,14 +86,15 @@ export function ProductCardSugg({
               event.currentTarget.src = FALLBACK_IMAGE;
             }}
             className="
-              h-full w-full object-contain p-3
+              h-full w-full object-contain
+              p-2 sm:p-3
               transition-transform duration-500
-              ease-out group-hover:scale-110
+              ease-out group-hover:scale-105
             "
           />
         </div>
 
-        {/* Discount badge */}
+        {/* Discount Badge */}
         {hasDiscount && (
           <div className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-rose-500 px-3 py-1.5 text-[10px] font-bold text-white shadow-md">
             <Tag size={12} />
@@ -104,7 +102,7 @@ export function ProductCardSugg({
           </div>
         )}
 
-        {/* Stock badge */}
+        {/* Stock Badge */}
         <div
           className={cn(
             "absolute right-3 top-3 rounded-full px-2.5 py-1",
@@ -118,7 +116,7 @@ export function ProductCardSugg({
         </div>
       </div>
 
-      {/* Product details */}
+      {/* Product Details */}
       <div className="flex flex-1 flex-col px-4 pb-4 pt-1">
 
         {/* Category */}
@@ -126,7 +124,7 @@ export function ProductCardSugg({
           {category || tagline || "Featured Product"}
         </p>
 
-        {/* Product name */}
+        {/* Product Name */}
         <h3 className="
           line-clamp-2 min-h-[44px]
           text-[15px] font-bold leading-snug
@@ -143,33 +141,8 @@ export function ProductCardSugg({
           </p>
         )}
 
-        {/* Rating */}
-        <div className="mt-3 flex items-center gap-1.5">
-          <div className="flex items-center gap-0.5">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <Star
-                key={index}
-                size={13}
-                className={
-                  index < Math.round(safeRating)
-                    ? "fill-amber-400 text-amber-400"
-                    : "fill-slate-100 text-slate-300"
-                }
-              />
-            ))}
-          </div>
-
-          <span className="text-xs font-semibold text-slate-700">
-            {safeRating.toFixed(1)}
-          </span>
-
-          <span className="text-[10px] text-slate-400">
-            ({Number(reviewCount) || 0})
-          </span>
-        </div>
-
         {/* Price */}
-        <div className="mt-auto pt-4">
+        <div className="mt-auto pt-5">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-extrabold tracking-tight text-indigo-600">
               {formatPrice(safePrice)}
@@ -182,7 +155,7 @@ export function ProductCardSugg({
             )}
           </div>
 
-          {/* Offer / Stock information */}
+          {/* Offer / Stock Information */}
           {offerText && (
             <p
               className={cn(
@@ -198,25 +171,51 @@ export function ProductCardSugg({
             </p>
           )}
 
-          {/* Bottom action */}
+          {/* Action Buttons */}
           <div className="
             mt-4 flex items-center justify-between
             border-t border-slate-100 pt-3
           ">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <PackageCheck size={15} />
-              View Details
-            </span>
 
-            <span className="
-              flex h-9 w-9 items-center justify-center
-              rounded-full bg-indigo-50 text-indigo-600
-              transition-all duration-300
-              group-hover:bg-indigo-600
-              group-hover:text-white
-            ">
-              <ShoppingCart size={16} />
-            </span>
+            {/* View Details */}
+            <button
+              type="button"
+              onClick={handleViewDetails}
+              className="
+                flex items-center gap-1.5
+                rounded-lg py-2 pr-2
+                text-xs font-semibold text-slate-600
+                transition-colors hover:text-indigo-600
+                focus:outline-none focus:ring-2
+                focus:ring-indigo-500
+              "
+            >
+              <PackageCheck size={16} />
+              View Details
+            </button>
+
+            {/* Add To Cart */}
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={isOutOfStock}
+              aria-label={
+                isOutOfStock ? "Product out of stock" : "Add to cart"
+              }
+              title={
+                isOutOfStock ? "Product out of stock" : "Add to cart"
+              }
+              className={cn(
+                "flex h-10 w-10 items-center justify-center",
+                "rounded-full shadow-sm transition-all duration-300",
+                isOutOfStock
+                  ? "cursor-not-allowed bg-slate-200 text-slate-400"
+                  : "bg-indigo-500 text-white hover:scale-110 hover:bg-indigo-700"
+              )}
+            >
+              <ShoppingCart size={17} />
+            </button>
+
           </div>
         </div>
       </div>
