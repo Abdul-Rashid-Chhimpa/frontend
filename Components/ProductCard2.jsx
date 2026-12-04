@@ -1,92 +1,188 @@
-import * as React from "react";
-import { motion } from "framer-motion";
+
+import React from "react";
+import {
+  ShoppingCart,
+  Tag,
+  PackageCheck,
+} from "lucide-react";
 import { cn } from "../src/lib/utils";
 
-/**
- * Props:
- *  imageUrl, name, tagline, price, currency ("₹"), isCouponPrice,
- *  originalPrice, offerText, className
- *  + koi bhi div props (onClick, onKeyDown, tabIndex, role ...) seedhe card par lagte hain
- */
+const FALLBACK_IMAGE =
+  "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=85";
 
+const formatPrice = (value) =>
+  `₹${(Number(value) || 0).toLocaleString("en-IN", {
+    maximumFractionDigits: 2,
+  })}`;
 
-const ProductCard = React.forwardRef(
-  (
-    {
-      className,
-      imageUrl,
-      name,
-      tagline,
-      price,
-      currency = "₹",
-      isCouponPrice = false,
-      originalPrice,
-      offerText,
-      ...props
-    },
-    ref
-  ) => {
-    // Price formatter for consistent currency display
-    const formatPrice = (amount) => {
-      return new Intl.NumberFormat("en-IN", {
-        style: "currency",
-        currency: "INR",
-        minimumFractionDigits: 0,
-      })
-        .format(amount)
-        .replace("₹", `${currency}`);
-    };
+export function ProductCardSugg({
+  imageUrl,
+  name,
+  tagline,
+  category,
+  price,
+  originalPrice,
+  offerText,
+  stock = 0,
+  className,
+  onViewDetails,
+  onAddToCart,
+}) {
+  const safePrice = Number(price) || 0;
+  const safeOriginalPrice = Number(originalPrice) || 0;
+  const safeStock = Number(stock) || 0;
 
-    return (
-      <motion.div
-        ref={ref}
-        className={cn(
-          "group relative flex h-full w-full flex-col items-center justify-start overflow-hidden rounded-xl border bg-card p-6 text-center text-card-foreground shadow-sm transition-all duration-300 ease-in-out hover:shadow-md",
-          className
-        )}
-        whileHover={{ y: -5 }}
-        transition={{ type: "spring", stiffness: 300 }}
-        {...props}
-      >
-        {/* Product Image */}
-        <div className="relative mb-4 flex h-40 w-full items-center justify-center">
+  const hasDiscount = safeOriginalPrice > safePrice;
+
+  const discount = hasDiscount
+    ? Math.round(
+        ((safeOriginalPrice - safePrice) / safeOriginalPrice) * 100
+      )
+    : 0;
+
+  const isOutOfStock = safeStock <= 0;
+
+  return (
+    <div
+      className={cn(
+        "group relative flex h-full w-full flex-col",
+        "overflow-hidden rounded-2xl border border-slate-200",
+        "bg-white shadow-sm transition-all duration-300",
+        "hover:-translate-y-1 hover:border-indigo-200",
+        "hover:shadow-xl hover:shadow-indigo-100/60",
+        className
+      )}
+    >
+      {/* FULL PRODUCT IMAGE */}
+      <div className="relative mx-3 mt-3 overflow-hidden rounded-xl bg-slate-50">
+        <div className="flex h-[185px] w-full items-center justify-center p-2 sm:h-[195px]">
           <img
-            src={imageUrl}
-            alt={name}
-            className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
+            src={imageUrl || FALLBACK_IMAGE}
+            alt={name || "Product"}
+            loading="lazy"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = FALLBACK_IMAGE;
+            }}
+            className="
+              block h-full w-full
+              object-contain object-center
+              max-w-full max-h-full
+            "
           />
         </div>
 
-        {/* Product Details */}
-        <div className="flex flex-grow flex-col items-center gap-2">
-          <h3 className="font-semibold">{name}</h3>
-          <p className="text-sm text-muted-foreground">{tagline}</p>
-        </div>
-
-        {/* Pricing and Offers */}
-        <div className="mt-4 flex flex-col items-center gap-2">
-          <div className="flex flex-col items-center">
-            <span className="text-2xl font-bold">{formatPrice(price)}</span>
-            {isCouponPrice && (
-              <span className="text-xs font-medium text-primary">Coupon Price</span>
-            )}
+        {/* DISCOUNT BADGE */}
+        {hasDiscount && (
+          <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-rose-500 px-3 py-1.5 text-[10px] font-bold text-white shadow-md">
+            <Tag size={12} />
+            {discount}% OFF
           </div>
-          <div className="flex items-center gap-2 rounded-full bg-secondary px-3 py-1 text-xs text-secondary-foreground">
-            {originalPrice && (
-              <span className="text-muted-foreground line-through">
-                {formatPrice(originalPrice)}
+        )}
+
+        {/* STOCK BADGE */}
+        <div
+          className={cn(
+            "absolute right-2 top-2 rounded-full px-2.5 py-1",
+            "text-[10px] font-semibold",
+            isOutOfStock
+              ? "bg-red-100 text-red-600"
+              : "bg-emerald-100 text-emerald-700"
+          )}
+        >
+          {isOutOfStock ? "Out of stock" : "In stock"}
+        </div>
+      </div>
+
+      {/* PRODUCT DETAILS */}
+      <div className="flex flex-1 flex-col px-4 pb-3 pt-2">
+
+        <p className="mb-1 truncate text-[10px] font-semibold uppercase tracking-wider text-indigo-600">
+          {category || tagline || "Featured Product"}
+        </p>
+
+        <h3 className="
+          line-clamp-2 min-h-[40px]
+          text-sm font-bold leading-snug
+          text-slate-900
+        ">
+          {name}
+        </h3>
+
+        {tagline && category && (
+          <p className="mt-1 truncate text-xs text-slate-500">
+            {tagline}
+          </p>
+        )}
+
+        {/* PRICE */}
+        <div className="mt-auto pt-3">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-xl font-extrabold tracking-tight text-indigo-600">
+              {formatPrice(safePrice)}
+            </span>
+
+            {hasDiscount && (
+              <span className="text-xs font-medium text-slate-400 line-through">
+                {formatPrice(safeOriginalPrice)}
               </span>
             )}
-            <span className="font-semibold text-yellow-600 dark:text-yellow-500">
+          </div>
+
+          {offerText && (
+            <p
+              className={cn(
+                "mt-1 text-[11px] font-medium",
+                hasDiscount
+                  ? "text-emerald-600"
+                  : isOutOfStock
+                    ? "text-red-500"
+                    : "text-slate-500"
+              )}
+            >
               {offerText}
-            </span>
+            </p>
+          )}
+
+          {/* ACTION BUTTONS */}
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+
+            <button
+              type="button"
+              onClick={onViewDetails}
+              className="
+                flex items-center gap-1.5 rounded-lg py-2 pr-2
+                text-xs font-semibold text-slate-600
+                transition-colors hover:text-indigo-600
+                focus-visible:outline-none focus-visible:ring-2
+                focus-visible:ring-indigo-500
+              "
+            >
+              <PackageCheck size={16} />
+              View Details
+            </button>
+
+            <button
+              type="button"
+              onClick={onAddToCart}
+              aria-label="Add to cart"
+              title={isOutOfStock ? "Out of stock" : "Add to cart"}
+              className={cn(
+                "flex h-10 w-10 items-center justify-center",
+                "rounded-full shadow-sm transition-all duration-300",
+                isOutOfStock
+                  ? "bg-red-50 text-red-500 hover:bg-red-100"
+                  : "bg-indigo-500 text-white hover:scale-110 hover:bg-indigo-700"
+              )}
+            >
+              <ShoppingCart size={17} />
+            </button>
+
           </div>
         </div>
-      </motion.div>
-    );
-  }
-);
+      </div>
+    </div>
+  );
+}
 
-ProductCard.displayName = "ProductCard";
-
-export { ProductCard };
+export default ProductCardSugg;
