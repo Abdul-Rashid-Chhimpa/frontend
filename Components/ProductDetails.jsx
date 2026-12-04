@@ -2042,7 +2042,7 @@ const ProductDetails = () => {
           background: #f6f7fb;
           -webkit-font-smoothing: antialiased;
         }
-        .pdx-hero img { max-width: none; display: block; }
+        .pdx-hero img { display: block; }
 
         .pdx-bg {
           position: absolute;
@@ -2063,7 +2063,7 @@ const ProductDetails = () => {
 
         .pdx-stage {
           position: relative;
-          height: 420px;
+          height: 500px;
           overflow: hidden;
           touch-action: pan-y;
           user-select: none;
@@ -2084,11 +2084,11 @@ const ProductDetails = () => {
           pointer-events: none;
         }
         @media (min-width: 640px) {
-          .pdx-stage { height: 460px; }
+          .pdx-stage { height: 540px; }
           .pdx-stage::before { width: min(30%, 390px); }
         }
         @media (min-width: 1024px) {
-          .pdx-stage { height: 520px; }
+          .pdx-stage { height: 600px; }
           .pdx-stage::before { width: min(26%, 390px); }
         }
         @media (pointer: fine) { .pdx-stage { cursor: zoom-in; } }
@@ -2122,10 +2122,13 @@ const ProductDetails = () => {
           position: absolute;
           left: 50%;
           top: 49%;
-          width: 49%;
-          height: 88%;
+          width: auto;
+          height: auto;
+          max-width: 76%;
+          max-height: 82%;
           translate: -50% -50%;
           object-fit: contain;
+          object-position: center;
           mix-blend-mode: multiply;
           filter: drop-shadow(0 18px 18px rgba(25, 25, 40, .10));
         }
@@ -2156,7 +2159,15 @@ const ProductDetails = () => {
         @media (max-width: 639px) {
           .pdx-stage::before { width: 48%; }
           .pdx-word { top: 10%; font-size: clamp(42px, 13vw, 76px); }
-          .pdx-shoe { width: 82%; height: 78%; top: 52%; }
+          .pdx-shoe {
+            width: auto;
+            height: auto;
+            max-width: 92%;
+            max-height: 76%;
+            top: 52%;
+            object-fit: contain;
+            object-position: center;
+          }
           .pdx-sheen { left: 8%; right: 8%; }
           .pdx-floor { left: 12%; right: 12%; bottom: 8%; }
         }
