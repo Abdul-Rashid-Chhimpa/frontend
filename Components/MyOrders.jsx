@@ -17,6 +17,8 @@ import {
   Boxes,
   Lock,
   FileText,
+  X,
+  BadgeCheck,
 } from "lucide-react";
 
 // ======================================================
@@ -42,6 +44,9 @@ const AMBER_DARK = "#C97F0F";
 
 const STEEL = "#2B4A5E";
 const STEEL_TINT = "#EAF0F3";
+
+const PAID_GREEN = "#1D7A43";
+const PAID_TINT = "#E4F3E9";
 
 // ======================================================
 // INVOICE SETTINGS
@@ -82,6 +87,60 @@ const PAYMENT_QR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 
 const PAYMENT_QR_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   PAYMENT_QR_SVG
 )}`;
+
+// ======================================================
+// PAYMENT HELPERS (NEW)
+// ======================================================
+
+const PAID_VALUES = ["paid", "success", "successful", "completed", "captured"];
+const UNPAID_VALUES = [
+  "pending",
+  "failed",
+  "unpaid",
+  "cancelled",
+  "canceled",
+  "created",
+  "initiated",
+  "active",
+];
+
+// Order ka payment info (paid hai ya nahi, kab, kis id se)
+const getPaymentInfo = (order) => {
+  const ps = String(order?.paymentStatus || "").trim().toLowerCase();
+  const paymentId = order?.paymentId ? String(order.paymentId) : "";
+  const cfOrderId = order?.cashfreeOrderId ? String(order.cashfreeOrderId) : "";
+
+  const isPaid = PAID_VALUES.includes(ps) || Boolean(paymentId);
+
+  return {
+    isPaid,
+    paymentId,
+    cfOrderId,
+    paidAt: order?.paidAt || order?.paymentDate || order?.createdAt || null,
+  };
+};
+
+// Unpaid / payment-pending orders My Orders mein nahi dikhane
+const isOrderVisible = (order) => {
+  const ps = String(order?.paymentStatus || "").trim().toLowerCase();
+  const st = String(order?.status || "").trim().toLowerCase();
+
+  if (
+    st === "pending payment" ||
+    st === "payment pending" ||
+    st === "payment failed"
+  ) {
+    return false;
+  }
+
+  const hasPaymentProof = Boolean(order?.paymentId);
+
+  if (UNPAID_VALUES.includes(ps) && !hasPaymentProof) {
+    return false;
+  }
+
+  return true;
+};
 
 // ======================================================
 // TEAR LINE
@@ -790,6 +849,12 @@ const MyOrders = () => {
 
   const [deletingId, setDeletingId] = useState(null);
 
+  // Payment ke baad ek baar dikhne wala success banner (auto-hide)
+  const [paymentBanner, setPaymentBanner] = useState(null);
+
+  // Naya paid order thodi der highlight hota hai
+  const [highlightId, setHighlightId] = useState(null);
+
   // Stores the status we previously saw for each order.
   // Used to detect: Pending -> Confirmed
   const previousStatusesRef = useRef({});
@@ -823,6 +888,55 @@ const MyOrders = () => {
     bankAddress: "NAGAUR-341001 (RAJ)",
 
     proprietor: "Mohammed Arif",
+  };
+
+  // ====================================================
+  // PAYMENT SUCCESS BANNER (one-time)
+  // /order-status page payment SUCCESS verify hone par
+  // localStorage mein "paymentSuccess" set karta hai.
+  // Yahan wo ek baar padhkar hata diya jata hai.
+  // ====================================================
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("paymentSuccess");
+
+      if (!raw) {
+        return;
+      }
+
+      localStorage.removeItem("paymentSuccess");
+
+      const data = JSON.parse(raw);
+
+      const isFresh = data && Date.now() - Number(data.at || 0) < 10 * 60 * 1000;
+
+      if (isFresh) {
+        setPaymentBanner(data);
+        setHighlightId(data.orderId ? String(data.orderId) : null);
+      }
+    } catch (err) {
+      console.error("Payment banner error:", err);
+    }
+  }, []);
+
+  // Banner 8 second baad apne aap hat jaye
+  useEffect(() => {
+    if (!paymentBanner) {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      setPaymentBanner(null);
+      setHighlightId(null);
+    }, 8000);
+
+    return () => clearTimeout(timer);
+  }, [paymentBanner]);
+
+  const dismissBanner = () => {
+    setPaymentBanner(null);
+    setHighlightId(null);
   };
 
   // ====================================================
@@ -886,7 +1000,7 @@ const MyOrders = () => {
       const invoiceMap = buildInvoiceNumberMap(allOrders);
 
       // ------------------------------------------------
-      // ONLY CURRENT USER ORDERS
+      // ONLY CURRENT USER ORDERS (+ sirf paid / valid orders)
       // ------------------------------------------------
 
       let myOrders = allOrders.filter((order) => {
@@ -894,7 +1008,11 @@ const MyOrders = () => {
 
         const currentUserId = String(user?._id || "");
 
-        return orderUserId === currentUserId && !order.deletedByUser;
+        return (
+          orderUserId === currentUserId &&
+          !order.deletedByUser &&
+          isOrderVisible(order)
+        );
       });
 
       // ------------------------------------------------
@@ -2024,6 +2142,10 @@ const MyOrders = () => {
   // UI
   // ====================================================
 
+  const bannerOrder = paymentBanner
+    ? orders.find((o) => String(o._id) === String(paymentBanner.orderId))
+    : null;
+
   return (
     <div
       className="min-h-screen py-8 px-4 sm:px-6 lg:px-8"
@@ -2036,9 +2158,79 @@ const MyOrders = () => {
           0%, 100% { box-shadow: 0 0 0 0 rgba(240, 164, 32, 0.35); }
           50% { box-shadow: 0 0 0 6px rgba(240, 164, 32, 0); }
         }
+
+        @keyframes bannerIn {
+          from { opacity: 0; transform: translateY(-12px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes bannerBar {
+          from { width: 100%; }
+          to { width: 0%; }
+        }
       `}</style>
 
       <div className="max-w-4xl mx-auto space-y-6">
+        {/* PAYMENT SUCCESS BANNER (ek baar, 8 sec baad hat jata hai) */}
+
+        {paymentBanner && (
+          <div
+            className="relative overflow-hidden rounded-2xl p-4 sm:p-5 flex items-start gap-3"
+            style={{
+              background: PAID_TINT,
+              border: `1px solid #B7DFC4`,
+              animation: "bannerIn 0.4s ease both",
+            }}
+          >
+            <div
+              className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+              style={{ background: PAID_GREEN, color: "#FFFFFF" }}
+            >
+              <CheckCircle2 size={22} />
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <p
+                className="text-sm sm:text-base font-bold"
+                style={{ color: PAID_GREEN }}
+              >
+                Payment Successful!
+              </p>
+
+              <p className="text-xs sm:text-sm mt-0.5" style={{ color: INK }}>
+                Aapka order place ho gaya hai
+                {paymentBanner.orderId
+                  ? ` (Order #${String(paymentBanner.orderId)
+                      .slice(-8)
+                      .toUpperCase()})`
+                  : ""}
+                {bannerOrder
+                  ? ` – ${inr(getOrderBreakdown(bannerOrder).total)} paid.`
+                  : "."}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={dismissBanner}
+              className="rounded-full p-1.5 transition flex-shrink-0"
+              style={{ color: PAID_GREEN }}
+              title="Close"
+            >
+              <X size={18} />
+            </button>
+
+            <div
+              className="absolute bottom-0 left-0 h-1"
+              style={{
+                background: PAID_GREEN,
+                opacity: 0.5,
+                animation: "bannerBar 8s linear forwards",
+              }}
+            />
+          </div>
+        )}
+
         {/* PAGE HEADER */}
 
         <div className="flex justify-between items-center">
@@ -2095,7 +2287,7 @@ const MyOrders = () => {
                 color: MUTED,
               }}
             >
-              Once you place an order, it'll show up here.
+              Payment successful hone ke baad aapka order yahan dikhega.
             </p>
           </div>
         ) : (
@@ -2116,6 +2308,11 @@ const MyOrders = () => {
 
               const breakdown = getOrderBreakdown(order);
 
+              const payment = getPaymentInfo(order);
+
+              const isHighlighted =
+                highlightId && String(order._id) === String(highlightId);
+
               const deliveryAddress =
                 formatAddress(order.shippingAddress) ||
                 formatAddress(order.address) ||
@@ -2132,10 +2329,13 @@ const MyOrders = () => {
               return (
                 <div
                   key={order._id}
-                  className="rounded-3xl overflow-hidden"
+                  className="rounded-3xl overflow-hidden transition-shadow duration-700"
                   style={{
                     background: PAPER,
-                    border: `1px solid ${BORDER}`,
+                    border: `1px solid ${isHighlighted ? PAID_GREEN : BORDER}`,
+                    boxShadow: isHighlighted
+                      ? "0 0 0 4px rgba(29,122,67,0.18)"
+                      : "none",
                   }}
                 >
                   {/* GRADIENT TOP BAR */}
@@ -2209,6 +2409,21 @@ const MyOrders = () => {
                       </h2>
 
                       <div className="flex flex-wrap items-center gap-2">
+                        {/* PAYMENT SUCCESSFUL – hamesha dikhta hai */}
+                        {payment.isPaid && (
+                          <span
+                            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold"
+                            style={{
+                              background: PAID_TINT,
+                              color: PAID_GREEN,
+                              border: `1px solid #B7DFC4`,
+                            }}
+                          >
+                            <BadgeCheck size={13} />
+                            Payment Successful
+                          </span>
+                        )}
+
                         <span
                           className="inline-flex items-center gap-1 rounded-lg px-3 py-1 text-xs font-medium font-mono"
                           style={{ background: SURFACE_MUTED, color: INK }}
@@ -2337,7 +2552,7 @@ const MyOrders = () => {
                               {/* IMAGE */}
 
                               <div
-                                className="h-32 w-full rounded-lg overflow-hidden flex items-center justify-center"
+                                className="h-32 w-full rounded-lg overflow-hidden flex items-center justify-center relative"
                                 style={{ background: SURFACE_MUTED }}
                               >
                                 <img
@@ -2354,6 +2569,20 @@ const MyOrders = () => {
                                     "Product"
                                   }
                                 />
+
+                                {/* PAID chip – har product par */}
+                                {payment.isPaid && (
+                                  <span
+                                    className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                                    style={{
+                                      background: PAID_GREEN,
+                                      color: "#FFFFFF",
+                                    }}
+                                  >
+                                    <CheckCircle2 size={10} />
+                                    Paid
+                                  </span>
+                                )}
                               </div>
 
                               {/* INFO */}
@@ -2416,6 +2645,19 @@ const MyOrders = () => {
                                       ? inr(lineTransport)
                                       : "-"}
                                   </span>
+
+                                  {payment.isPaid && (
+                                    <span
+                                      className="w-fit inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-semibold"
+                                      style={{
+                                        background: PAID_TINT,
+                                        color: PAID_GREEN,
+                                      }}
+                                    >
+                                      <CheckCircle2 size={11} />
+                                      Payment done
+                                    </span>
+                                  )}
                                 </div>
                               </div>
                             </div>
@@ -2579,6 +2821,44 @@ const MyOrders = () => {
                           {inr(breakdown.total)}
                         </span>
                       </div>
+
+                      {/* PAYMENT STATUS ROW */}
+                      {payment.isPaid && (
+                        <div
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg p-3"
+                          style={{
+                            background: PAID_TINT,
+                            border: `1px solid #B7DFC4`,
+                          }}
+                        >
+                          <div
+                            className="flex items-center gap-2 text-sm font-bold"
+                            style={{ color: PAID_GREEN }}
+                          >
+                            <BadgeCheck size={16} />
+                            Payment Successful
+                            {formatDateTime(payment.paidAt) && (
+                              <span
+                                className="text-xs font-medium"
+                                style={{ color: PAID_GREEN, opacity: 0.85 }}
+                              >
+                                · {formatDateTime(payment.paidAt)}
+                              </span>
+                            )}
+                          </div>
+
+                          {(payment.paymentId || payment.cfOrderId) && (
+                            <span
+                              className="text-[11px] font-mono break-all"
+                              style={{ color: PAID_GREEN, opacity: 0.85 }}
+                            >
+                              {payment.paymentId
+                                ? `Txn ID: ${payment.paymentId}`
+                                : `Ref: ${payment.cfOrderId}`}
+                            </span>
+                          )}
+                        </div>
+                      )}
 
                       {deliveryNote && (
                         <div
