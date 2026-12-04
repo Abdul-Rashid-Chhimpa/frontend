@@ -9,7 +9,6 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 import gsap from "gsap";
-import { motion } from "framer-motion";
 import {
   Package,
   ArrowLeft,
@@ -43,8 +42,9 @@ import {
   Info,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
-// NEW: "You may also like" section ke liye card (sirf yahin use hota hai)
+// Product card is used only inside the You May Also Like carousel
 import { ProductCard } from "../Components/ProductCard2";
+import { CoverflowCarousel } from "../Components/CoverflowCarousel";
 import axios from "axios";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
@@ -295,26 +295,6 @@ const StockBattery = ({ stock, capacity = 100 }) => {
       `}</style>
     </div>
   );
-};
-
-// ======================================================
-// NEW: SIMILAR PRODUCTS ANIMATION VARIANTS
-// ======================================================
-const similarContainerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.08 },
-  },
-};
-
-const similarItemVariants = {
-  hidden: { y: 20, opacity: 0 },
-  visible: {
-    y: 0,
-    opacity: 1,
-    transition: { type: "spring", stiffness: 100, damping: 12 },
-  },
 };
 
 // ======================================================
@@ -1698,14 +1678,8 @@ const ProductDetails = () => {
               </button>
             </div>
 
-            <motion.div
-              className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4"
-              variants={similarContainerVariants}
-              initial="hidden"
-              whileInView="visible"
-              viewport={{ once: true, margin: "-60px" }}
-            >
-              {similarProducts.map((p) => {
+            <CoverflowCarousel
+              slides={similarProducts.map((p) => {
                 const base = getUnitBasePrice(p);
                 const disc = getDiscountOf(p);
                 const finalPrice =
@@ -1728,29 +1702,53 @@ const ProductDetails = () => {
                   ? `${p.stock} in stock`
                   : "Out of stock";
 
-                return (
-                  <motion.div
-                    key={p._id || p.id}
-                    variants={similarItemVariants}
-                    className="h-full"
-                  >
-                    <ProductCard
-                      imageUrl={getProductImages(p)[0]}
-                      name={p.name}
-                      tagline={tagline}
-                      price={finalPrice}
-                      originalPrice={hasOffer ? base : undefined}
-                      offerText={offerText}
-                      // mobile par 2 columns hain, isliye padding kam
-                      className="cursor-pointer p-3 sm:p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                      role="link"
-                      tabIndex={0}
-                      onClick={() => openSimilarProduct(p)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") openSimilarProduct(p);
-                      }}
-                    />
-                  </motion.div>
+                return {
+                  id: String(p._id || p.id),
+                  product: p,
+                  imageUrl: getProductImages(p)[0],
+                  name: p.name,
+                  tagline,
+                  price: finalPrice,
+                  originalPrice: hasOffer ? base : undefined,
+                  offerText,
+                };
+              })}
+              renderSlide={(slide) => (
+                <ProductCard
+                  imageUrl={slide.imageUrl}
+                  name={slide.name}
+                  tagline={slide.tagline}
+                  price={slide.price}
+                  originalPrice={slide.originalPrice}
+                  offerText={slide.offerText}
+                  className="h-full w-full cursor-pointer p-3 sm:p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                  role="link"
+                  tabIndex={0}
+                  onClick={() => openSimilarProduct(slide.product)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openSimilarProduct(slide.product);
+                    }
+                  }}
+                />
+              )}
+              getSlideKey={(slide) => slide.id}
+              cardWidth="clamp(210px, 27vw, 300px)"
+              cardHeight="390px"
+              rotate={38}
+              depth={0.48}
+              perspective={3.2}
+              falloff={0.62}
+              fade={0.13}
+              gap={0.08}
+              loop
+              showNavigation
+              showPagination
+              label="You may also like products"
+              className="w-full"
+              cardClassName="rounded-2xl"
+            />
                 );
               })}
             </motion.div>
