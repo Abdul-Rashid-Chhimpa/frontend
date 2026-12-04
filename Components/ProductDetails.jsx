@@ -1180,7 +1180,7 @@ const ProductDetails = () => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
+    <><div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
       {/* ================= FULL-WIDTH BANNER (edge-to-edge, outside the padded container) ================= */}
       <div
         ref={rootRef}
@@ -1192,8 +1192,7 @@ const ProductDetails = () => {
             key={i}
             className="pdx-bg"
             data-on={i === safeIndex}
-            style={{ "--t": TINTS[i % TINTS.length] }}
-          />
+            style={{ "--t": TINTS[i % TINTS.length] }} />
         ))}
 
         <div className="max-w-7xl mx-auto">
@@ -1221,8 +1220,7 @@ const ProductDetails = () => {
                     draggable={false}
                     onError={(e) => {
                       e.target.src = "/no-image.png";
-                    }}
-                  />
+                    } } />
                 ))}
               </div>
               <div ref={floorRef} className="pdx-floor" />
@@ -1338,8 +1336,7 @@ const ProductDetails = () => {
                   <div className="flex items-baseline gap-2">
                     <RollingNumber
                       value={unitPrice}
-                      className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums"
-                    />
+                      className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums" />
                     {hasDiscount && (
                       <span className="text-base text-gray-400 line-through">
                         {money(originalUnitPrice)}
@@ -1489,8 +1486,7 @@ const ProductDetails = () => {
                     disabled={isOutOfStock}
                     onChange={(e) => handleQuantityChange(e.target.value)}
                     className="w-full border-2 border-gray-200 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-base font-semibold text-center outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
-                    placeholder="Enter quantity"
-                  />
+                    placeholder="Enter quantity" />
 
                   {!isOutOfStock && (
                     <>
@@ -1500,8 +1496,7 @@ const ProductDetails = () => {
                         max={Math.max(1, maxStock)}
                         value={quantity}
                         onChange={(e) => handleQuantityChange(e.target.value)}
-                        className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
-                      />
+                        className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600" />
 
                       <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
                         {quickQtys.map((q) => (
@@ -1509,11 +1504,9 @@ const ProductDetails = () => {
                             key={q}
                             type="button"
                             onClick={() => setQuantity(q)}
-                            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
-                              quantity === q
+                            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${quantity === q
                                 ? "bg-indigo-600 text-white shadow"
-                                : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"
-                            }`}
+                                : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"}`}
                           >
                             {q === maxStock ? `Max (${q})` : q}
                           </button>
@@ -1599,8 +1592,7 @@ const ProductDetails = () => {
                     </span>
                     <RollingNumber
                       value={grandTotal}
-                      className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums"
-                    />
+                      className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums" />
                   </div>
                 </div>
 
@@ -1640,9 +1632,9 @@ const ProductDetails = () => {
         </div>
 
         {/* =====================================================
-            NEW: YOU MAY ALSO LIKE (similar products)
-            ProductCard (product-card-2) sirf yahin use hua hai
-        ===================================================== */}
+        NEW: YOU MAY ALSO LIKE (similar products)
+        ProductCard (product-card-2) sirf yahin use hua hai
+    ===================================================== */}
         {similarLoading && (
           <section className="mt-12 sm:mt-16" aria-label="Loading similar products">
             <div className="h-7 w-52 rounded-lg bg-gray-200/70 animate-pulse mb-6" />
@@ -1650,8 +1642,7 @@ const ProductDetails = () => {
               {[0, 1, 2, 3].map((i) => (
                 <div
                   key={i}
-                  className="h-72 rounded-xl border border-gray-100 bg-white/70 animate-pulse"
-                />
+                  className="h-72 rounded-xl border border-gray-100 bg-white/70 animate-pulse" />
               ))}
             </div>
           </section>
@@ -1682,15 +1673,13 @@ const ProductDetails = () => {
               slides={similarProducts.map((p) => {
                 const base = getUnitBasePrice(p);
                 const disc = getDiscountOf(p);
-                const finalPrice =
-                  disc > 0 && disc < 100
-                    ? Math.round(base * (1 - disc / 100))
-                    : base;
+                const finalPrice = disc > 0 && disc < 100
+                  ? Math.round(base * (1 - disc / 100))
+                  : base;
                 const hasOffer = disc > 0 && finalPrice < base;
                 const inStock = Number(p.stock) > 0;
 
-                const tagline =
-                  [p.brand, p.material].filter(Boolean).join(" · ") ||
+                const tagline = [p.brand, p.material].filter(Boolean).join(" · ") ||
                   p.category ||
                   "";
 
@@ -1699,8 +1688,8 @@ const ProductDetails = () => {
                     ? `${disc}% OFF · ${p.discountNote}`
                     : `${disc}% OFF`
                   : inStock
-                  ? `${p.stock} in stock`
-                  : "Out of stock";
+                    ? `${p.stock} in stock`
+                    : "Out of stock";
 
                 return {
                   id: String(p._id || p.id),
@@ -1730,8 +1719,7 @@ const ProductDetails = () => {
                       e.preventDefault();
                       openSimilarProduct(slide.product);
                     }
-                  }}
-                />
+                  } } />
               )}
               getSlideKey={(slide) => slide.id}
               cardWidth="clamp(210px, 27vw, 300px)"
@@ -1749,234 +1737,220 @@ const ProductDetails = () => {
               className="w-full"
               cardClassName="rounded-2xl"
             />
-                );
-              })}
-            </motion.div>
           </section>
         )}
 
-        {/* =====================================================
-            FULL SCREEN IMAGE VIEWER
-        ===================================================== */}
-        {viewerOpen && (
-          <div
-            className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) closeImageViewer();
-            }}
-            onWheel={(e) => {
-              if (e.deltaY < 0) {
-                setZoom((prev) => Math.min(MAX_ZOOM, +(prev + 0.2).toFixed(2)));
-              } else {
-                setZoom((prev) => {
-                  const next = Math.max(MIN_ZOOM, +(prev - 0.2).toFixed(2));
-                  if (next === 1) setPan({ x: 0, y: 0 });
-                  return next;
+      {/* =====================================================
+        FULL SCREEN IMAGE VIEWER
+    ===================================================== */}
+      {viewerOpen && (
+        <div
+          className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeImageViewer();
+          } }
+          onWheel={(e) => {
+            if (e.deltaY < 0) {
+              setZoom((prev) => Math.min(MAX_ZOOM, +(prev + 0.2).toFixed(2)));
+            } else {
+              setZoom((prev) => {
+                const next = Math.max(MIN_ZOOM, +(prev - 0.2).toFixed(2));
+                if (next === 1) setPan({ x: 0, y: 0 });
+                return next;
+              });
+            }
+          } }
+        >
+          {/* VIEWER HEADER */}
+          <div className="flex items-center justify-between px-3 sm:px-5 py-3 bg-black/50 text-white z-10">
+            <div className="flex items-center gap-2 min-w-0">
+              <Package size={18} className="text-indigo-400 flex-shrink-0" />
+              <span className="text-sm font-semibold truncate">
+                {product.name}
+              </span>
+              <span className="text-xs text-gray-400 ml-2">
+                {safeIndex + 1}/{imagesList.length}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={closeImageViewer}
+              className="p-2.5 bg-white/10 hover:bg-red-500 rounded-full transition text-white"
+              title="Close viewer (Esc)"
+            >
+              <X size={23} />
+            </button>
+          </div>
+
+          {/* IMAGE AREA */}
+          <div className="flex-1 relative overflow-hidden flex items-center justify-center select-none">
+            {imagesList.length > 1 && (
+              <button
+                type="button"
+                onClick={previousViewerImage}
+                className="absolute left-2 sm:left-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
+                title="Previous image"
+              >
+                <ChevronLeft size={28} />
+              </button>
+            )}
+
+            <img
+              src={imagesList[safeIndex]}
+              alt={`${product.name} - ${safeIndex + 1}`}
+              draggable={false}
+              onMouseDown={(e) => {
+                if (zoom <= 1) return;
+                e.preventDefault();
+                setDragging(true);
+                dragStartRef.current = { x: e.clientX, y: e.clientY };
+                panStartRef.current = { x: pan.x, y: pan.y };
+              } }
+              onMouseMove={(e) => {
+                if (!dragging) return;
+                setPan({
+                  x: panStartRef.current.x + (e.clientX - dragStartRef.current.x),
+                  y: panStartRef.current.y + (e.clientY - dragStartRef.current.y),
                 });
-              }
-            }}
-          >
-            {/* VIEWER HEADER */}
-            <div className="flex items-center justify-between px-3 sm:px-5 py-3 bg-black/50 text-white z-10">
-              <div className="flex items-center gap-2 min-w-0">
-                <Package size={18} className="text-indigo-400 flex-shrink-0" />
-                <span className="text-sm font-semibold truncate">
-                  {product.name}
-                </span>
-                <span className="text-xs text-gray-400 ml-2">
-                  {safeIndex + 1}/{imagesList.length}
-                </span>
-              </div>
+              } }
+              onMouseUp={() => setDragging(false)}
+              onMouseLeave={() => setDragging(false)}
+              onTouchStart={(e) => {
+                if (e.touches.length === 1 && zoom > 1) {
+                  dragStartRef.current = {
+                    x: e.touches[0].clientX,
+                    y: e.touches[0].clientY,
+                  };
+                  panStartRef.current = { x: pan.x, y: pan.y };
+                }
+                if (e.touches.length === 2) {
+                  pinchStartRef.current = {
+                    distance: getTouchDistance(e.touches),
+                    zoom,
+                  };
+                }
+              } }
+              onTouchMove={(e) => {
+                if (e.touches.length === 2) {
+                  const currentDistance = getTouchDistance(e.touches);
+                  const initialDistance = pinchStartRef.current.distance;
+                  const initialZoom = pinchStartRef.current.zoom;
+                  if (initialDistance > 0) {
+                    const nextZoom = initialZoom * (currentDistance / initialDistance);
+                    setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)));
+                  }
+                }
+                if (e.touches.length === 1 && zoom > 1) {
+                  setPan({
+                    x: panStartRef.current.x +
+                      (e.touches[0].clientX - dragStartRef.current.x),
+                    y: panStartRef.current.y +
+                      (e.touches[0].clientY - dragStartRef.current.y),
+                  });
+                }
+              } }
+              onTouchEnd={() => {
+                if (zoom <= 1) setPan({ x: 0, y: 0 });
+              } }
+              className={`max-w-[95vw] max-h-[80vh] sm:max-h-[85vh] object-contain transition-transform duration-100 ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"}`}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                touchAction: "none",
+              }}
+              onError={(e) => {
+                e.target.src = "/no-image.png";
+              } } />
+
+            {imagesList.length > 1 && (
+              <button
+                type="button"
+                onClick={nextViewerImage}
+                className="absolute right-2 sm:right-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
+                title="Next image"
+              >
+                <ChevronRight size={28} />
+              </button>
+            )}
+
+            <div className="absolute top-4 right-4 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md">
+              {Math.round(zoom * 100)}%
+            </div>
+          </div>
+
+          {/* VIEWER CONTROLS */}
+          <div className="bg-black/70 border-t border-white/10 px-3 sm:px-5 py-3 sm:py-4">
+            <div className="flex items-center justify-center gap-2 sm:gap-4">
+              <button
+                type="button"
+                onClick={zoomOut}
+                disabled={zoom <= MIN_ZOOM}
+                className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
+                title="Zoom out"
+              >
+                <ZoomOut size={20} />
+              </button>
+
+              <span className="text-white text-sm font-semibold min-w-[55px] text-center">
+                {Math.round(zoom * 100)}%
+              </span>
+
+              <button
+                type="button"
+                onClick={zoomIn}
+                disabled={zoom >= MAX_ZOOM}
+                className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
+                title="Zoom in"
+              >
+                <ZoomIn size={20} />
+              </button>
+
+              <button
+                type="button"
+                onClick={resetZoom}
+                className="p-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition"
+                title="Reset zoom"
+              >
+                <RotateCcw size={20} />
+              </button>
 
               <button
                 type="button"
                 onClick={closeImageViewer}
-                className="p-2.5 bg-white/10 hover:bg-red-500 rounded-full transition text-white"
-                title="Close viewer (Esc)"
+                className="p-3 bg-red-500 hover:bg-red-600 text-white rounded-xl transition"
+                title="Close image"
               >
-                <X size={23} />
+                <X size={20} />
               </button>
             </div>
 
-            {/* IMAGE AREA */}
-            <div className="flex-1 relative overflow-hidden flex items-center justify-center select-none">
-              {imagesList.length > 1 && (
-                <button
-                  type="button"
-                  onClick={previousViewerImage}
-                  className="absolute left-2 sm:left-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
-                  title="Previous image"
-                >
-                  <ChevronLeft size={28} />
-                </button>
-              )}
-
-              <img
-                src={imagesList[safeIndex]}
-                alt={`${product.name} - ${safeIndex + 1}`}
-                draggable={false}
-                onMouseDown={(e) => {
-                  if (zoom <= 1) return;
-                  e.preventDefault();
-                  setDragging(true);
-                  dragStartRef.current = { x: e.clientX, y: e.clientY };
-                  panStartRef.current = { x: pan.x, y: pan.y };
-                }}
-                onMouseMove={(e) => {
-                  if (!dragging) return;
-                  setPan({
-                    x: panStartRef.current.x + (e.clientX - dragStartRef.current.x),
-                    y: panStartRef.current.y + (e.clientY - dragStartRef.current.y),
-                  });
-                }}
-                onMouseUp={() => setDragging(false)}
-                onMouseLeave={() => setDragging(false)}
-                onTouchStart={(e) => {
-                  if (e.touches.length === 1 && zoom > 1) {
-                    dragStartRef.current = {
-                      x: e.touches[0].clientX,
-                      y: e.touches[0].clientY,
-                    };
-                    panStartRef.current = { x: pan.x, y: pan.y };
-                  }
-                  if (e.touches.length === 2) {
-                    pinchStartRef.current = {
-                      distance: getTouchDistance(e.touches),
-                      zoom,
-                    };
-                  }
-                }}
-                onTouchMove={(e) => {
-                  if (e.touches.length === 2) {
-                    const currentDistance = getTouchDistance(e.touches);
-                    const initialDistance = pinchStartRef.current.distance;
-                    const initialZoom = pinchStartRef.current.zoom;
-                    if (initialDistance > 0) {
-                      const nextZoom =
-                        initialZoom * (currentDistance / initialDistance);
-                      setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)));
-                    }
-                  }
-                  if (e.touches.length === 1 && zoom > 1) {
-                    setPan({
-                      x:
-                        panStartRef.current.x +
-                        (e.touches[0].clientX - dragStartRef.current.x),
-                      y:
-                        panStartRef.current.y +
-                        (e.touches[0].clientY - dragStartRef.current.y),
-                    });
-                  }
-                }}
-                onTouchEnd={() => {
-                  if (zoom <= 1) setPan({ x: 0, y: 0 });
-                }}
-                className={`max-w-[95vw] max-h-[80vh] sm:max-h-[85vh] object-contain transition-transform duration-100 ${
-                  zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
-                }`}
-                style={{
-                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                  touchAction: "none",
-                }}
-                onError={(e) => {
-                  e.target.src = "/no-image.png";
-                }}
-              />
-
-              {imagesList.length > 1 && (
-                <button
-                  type="button"
-                  onClick={nextViewerImage}
-                  className="absolute right-2 sm:right-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
-                  title="Next image"
-                >
-                  <ChevronRight size={28} />
-                </button>
-              )}
-
-              <div className="absolute top-4 right-4 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md">
-                {Math.round(zoom * 100)}%
+            {imagesList.length > 1 && (
+              <div className="flex justify-center gap-2 mt-3 overflow-x-auto pb-1">
+                {imagesList.map((img, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => changeViewerImage(index)}
+                    className={`flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border-2 transition ${safeIndex === index
+                        ? "border-indigo-500 opacity-100"
+                        : "border-white/20 opacity-50 hover:opacity-100"}`}
+                  >
+                    <img
+                      src={img}
+                      alt={`Thumbnail ${index + 1}`}
+                      className="w-full h-full object-contain bg-white" />
+                  </button>
+                ))}
               </div>
-            </div>
+            )}
 
-            {/* VIEWER CONTROLS */}
-            <div className="bg-black/70 border-t border-white/10 px-3 sm:px-5 py-3 sm:py-4">
-              <div className="flex items-center justify-center gap-2 sm:gap-4">
-                <button
-                  type="button"
-                  onClick={zoomOut}
-                  disabled={zoom <= MIN_ZOOM}
-                  className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
-                  title="Zoom out"
-                >
-                  <ZoomOut size={20} />
-                </button>
-
-                <span className="text-white text-sm font-semibold min-w-[55px] text-center">
-                  {Math.round(zoom * 100)}%
-                </span>
-
-                <button
-                  type="button"
-                  onClick={zoomIn}
-                  disabled={zoom >= MAX_ZOOM}
-                  className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
-                  title="Zoom in"
-                >
-                  <ZoomIn size={20} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={resetZoom}
-                  className="p-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition"
-                  title="Reset zoom"
-                >
-                  <RotateCcw size={20} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={closeImageViewer}
-                  className="p-3 bg-red-500 hover:bg-red-600 text-white rounded-xl transition"
-                  title="Close image"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {imagesList.length > 1 && (
-                <div className="flex justify-center gap-2 mt-3 overflow-x-auto pb-1">
-                  {imagesList.map((img, index) => (
-                    <button
-                      key={index}
-                      type="button"
-                      onClick={() => changeViewerImage(index)}
-                      className={`flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border-2 transition ${
-                        safeIndex === index
-                          ? "border-indigo-500 opacity-100"
-                          : "border-white/20 opacity-50 hover:opacity-100"
-                      }`}
-                    >
-                      <img
-                        src={img}
-                        alt={`Thumbnail ${index + 1}`}
-                        className="w-full h-full object-contain bg-white"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <p className="text-center text-[10px] sm:text-xs text-gray-400 mt-2">
-                Scroll to zoom • Drag to move • Pinch on mobile • ESC to close
-              </p>
-            </div>
+            <p className="text-center text-[10px] sm:text-xs text-gray-400 mt-2">
+              Scroll to zoom • Drag to move • Pinch on mobile • ESC to close
+            </p>
           </div>
-        )}
-      </div>
-
-      <style>{`
+        </div>
+      )}
+    </div><style>{`
         .pdx-hero {
           position: relative;
           width: 100%;
@@ -2148,7 +2122,7 @@ const ProductDetails = () => {
           .animate-shimmer { animation: none; }
         }
       `}</style>
-    </div>
+    </div></>
   );
 };
 
