@@ -4,7 +4,6 @@ import {
   Package,
   User,
   Hash,
-  IndianRupee,
   Truck,
   CheckCircle,
   CheckCircle2,
@@ -18,9 +17,14 @@ import {
   Boxes,
   Lock,
   Tag,
+  ReceiptText,
 } from "lucide-react";
 
 const API_BASE = "https://backend-3-axez.onrender.com/api";
+
+// true  => DB tier ka transportCharge PER UNIT hai (charge x qty)
+// false => DB tier ka transportCharge us item line ka fixed charge hai
+const TRANSPORT_PER_UNIT = true;
 
 const STEPPER_STEPS = [
   {
@@ -109,6 +113,51 @@ const formatDateTime = (value) => {
   }
 };
 
+const inr = (n) =>
+  `₹${Number(n || 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+
+// ======================================================
+// TRANSPORT (sirf DB ke product.pricing[] se)
+// ======================================================
+// Qty ke hisaab se tier: sabse bada tier jiska quantity <= order qty
+const getPricingTierForQty = (pricing, qty) => {
+  if (!Array.isArray(pricing) || pricing.length === 0) return null;
+  const sorted = [...pricing].sort(
+    (x, y) => Number(x.quantity || 0) - Number(y.quantity || 0)
+  );
+  let chosen = sorted[0];
+  for (const tier of sorted) {
+    if (Number(tier.quantity || 0) <= qty) chosen = tier;
+    else break;
+  }
+  return chosen;
+};
+
+// Return: { line, perUnit } — line = 0 matlab admin ne set nahi kiya => "-"
+const getItemTransportFromDB = (item, product) => {
+  const qty = Number(item.quantity || item.qty || 1);
+  const pricing =
+    product?.pricing ||
+    (item.productId && typeof item.productId === "object"
+      ? item.productId.pricing
+      : null);
+
+  const tier = getPricingTierForQty(pricing, qty);
+  const charge = Number(tier?.transportCharge || 0);
+  if (!(charge > 0)) return { line: 0, perUnit: 0 };
+
+  return {
+    line: TRANSPORT_PER_UNIT ? charge * qty : charge,
+    perUnit: TRANSPORT_PER_UNIT ? charge : 0,
+  };
+};
+
+// ======================================================
+// STEPPER
+// ======================================================
 const getStepTime = (stepKey, order, currentStatus) => {
   const history = order.statusHistory || [];
   const found = [...history]
@@ -269,11 +318,18 @@ const OrderStepper = ({ status, order }) => {
           0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.4); }
           50% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
         }
+        @keyframes transportGlow {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.35); }
+          50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0); }
+        }
       `}</style>
     </div>
   );
 };
 
+// ======================================================
+// MAIN
+// ======================================================
 const AdminOrders = () => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -288,18 +344,21 @@ const AdminOrders = () => {
       setLoading(true);
       setErrorMsg("");
 
-      // HSN map – only real values from product DB
+      // Product DB: HSN + pricing tiers (transportCharge) dono yahin se
       let hsnMap = {};
+      let productMap = {};
       try {
         const prodRes = await axios.get(`${API_BASE}/products`);
         const list = prodRes.data.products || prodRes.data || [];
         list.forEach((p) => {
-          if (p._id && p.hsnCode && String(p.hsnCode).trim()) {
+          if (!p._id) return;
+          productMap[String(p._id)] = p;
+          if (p.hsnCode && String(p.hsnCode).trim()) {
             hsnMap[String(p._id)] = String(p.hsnCode).trim();
           }
         });
       } catch (e) {
-        console.error("HSN map fetch failed:", e);
+        console.error("Product map fetch failed:", e);
       }
 
       const { data } = await axios.get(`${API_BASE}/orders/all`);
@@ -321,7 +380,15 @@ const AdminOrders = () => {
             hsnMap[pid] ||
             "";
 
-          return { ...item, hsnCode: hsn };
+          // Transport – admin ne DB me jo set kiya wahi
+          const transport = getItemTransportFromDB(item, productMap[pid]);
+
+          return {
+            ...item,
+            hsnCode: hsn,
+            transportLine: transport.line,
+            transportPerUnit: transport.perUnit,
+          };
         });
 
         return {
@@ -503,7 +570,7 @@ const AdminOrders = () => {
             </p>
           </div>
         ) : (
-          <div className="space-y-5 sm:space-y-6">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 sm:gap-6 items-start">
             {orders.map((order) => {
               const currentStatus = normalizeStatus(order.status);
               const statusStyle = getStatusStyle(currentStatus);
@@ -512,12 +579,24 @@ const AdminOrders = () => {
               const casesCount = Number(order.casesNumber) || 0;
               const hasCases = casesCount > 0;
 
+              const items = order.items || [];
+
+              // Totals (receipt)
+              const itemsSubtotal = items.reduce(
+                (acc, it) =>
+                  acc + Number(it.price || 0) * Number(it.quantity || 1),
+                0
+              );
+              const transportTotal = items.reduce(
+                (acc, it) => acc + Number(it.transportLine || 0),
+                0
+              );
+              const grandTotal = itemsSubtotal + transportTotal;
+
               // Only real HSN codes from DB (no default)
               const hsnList = Array.from(
                 new Set(
-                  (order.items || [])
-                    .map((it) => (it.hsnCode || "").trim())
-                    .filter(Boolean)
+                  items.map((it) => (it.hsnCode || "").trim()).filter(Boolean)
                 )
               );
 
@@ -526,164 +605,224 @@ const AdminOrders = () => {
                   key={order._id}
                   className="bg-white rounded-2xl sm:rounded-3xl shadow-md border border-gray-100 overflow-hidden hover:shadow-xl transition-shadow duration-300"
                 >
-                  {/* Header */}
+                  {/* ============ RECEIPT HEADER ============ */}
                   <div
                     className={`px-4 sm:px-6 py-4 sm:py-5 border-b ${statusStyle.border} ${statusStyle.bg}`}
                   >
-                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <User size={16} className="text-gray-500" />
-                          <h2 className="text-lg sm:text-xl font-bold text-gray-900">
-                            {order.customerName || "Customer"}
-                          </h2>
-
-                          {/* Cases – animated when set */}
-                          {hasCases ? (
-                            <span
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold text-amber-800 bg-amber-100 border border-amber-300"
-                              style={{
-                                animation: "casesPulse 2s ease-in-out infinite",
-                              }}
-                            >
-                              <Boxes size={13} />
-                              {casesCount} parcel{casesCount === 1 ? "" : "s"}
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200">
-                              <Lock size={12} />
-                              Cases not set
-                            </span>
-                          )}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-indigo-600 shadow-sm flex-shrink-0">
+                          <ReceiptText size={20} />
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-gray-600">
-                          <span className="flex items-center gap-1.5">
-                            <Hash size={13} />
-                            <span className="font-mono truncate max-w-[140px] sm:max-w-none">
-                              {order._id}
-                            </span>
-                          </span>
-                          <span className="flex items-center gap-1.5 font-semibold text-gray-800">
-                            <IndianRupee size={13} />
-                            {Number(order.totalAmount || 0).toLocaleString(
-                              "en-IN"
-                            )}
-                          </span>
-                          {order.items?.length > 0 && (
-                            <span className="flex items-center gap-1.5">
-                              <Package size={13} />
-                              {order.items.length} item
-                              {order.items.length !== 1 ? "s" : ""}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Order-level HSN summary – only codes that exist */}
-                        {hsnList.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                            <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">
-                              <Tag size={11} />
-                              HSN: {hsnList.join(", ")}
-                            </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <User size={14} className="text-gray-500" />
+                            <h2 className="text-base sm:text-lg font-bold text-gray-900 truncate">
+                              {order.customerName || "Customer"}
+                            </h2>
                           </div>
-                        )}
+                          <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-500 font-mono break-all">
+                            <Hash size={12} className="flex-shrink-0" />
+                            {order._id}
+                          </p>
+                          {order.createdAt && (
+                            <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-gray-500">
+                              <Calendar size={12} />
+                              {formatDateTime(order.createdAt)}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex flex-col items-start lg:items-end gap-1">
+                      <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
                         <div
-                          className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-white text-xs sm:text-sm font-semibold ${statusStyle.badge} shadow-sm`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-white text-xs font-semibold ${statusStyle.badge} shadow-sm`}
                         >
                           {statusStyle.icon}
                           {currentStatus}
                         </div>
-                        {order.statusUpdatedAt && (
-                          <div className="flex items-center gap-1 text-[11px] sm:text-xs text-gray-500 font-medium mt-0.5">
-                            <Calendar size={12} className="text-gray-400" />
-                            <span>
-                              Updated: {formatDateTime(order.statusUpdatedAt)}
-                            </span>
-                          </div>
+                        {hasCases ? (
+                          <span
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-800 bg-amber-100 border border-amber-300"
+                            style={{
+                              animation: "casesPulse 2s ease-in-out infinite",
+                            }}
+                          >
+                            <Boxes size={12} />
+                            {casesCount} parcel{casesCount === 1 ? "" : "s"}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold text-gray-500 bg-gray-100 border border-gray-200">
+                            <Lock size={11} />
+                            Cases not set
+                          </span>
                         )}
                       </div>
                     </div>
+
+                    {hsnList.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-3">
+                        <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-indigo-700 bg-white border border-indigo-100 px-2 py-0.5 rounded-md">
+                          <Tag size={11} />
+                          HSN: {hsnList.join(", ")}
+                        </span>
+                      </div>
+                    )}
+
+                    {order.statusUpdatedAt && (
+                      <div className="flex items-center gap-1 text-[11px] text-gray-500 font-medium pt-2">
+                        <Clock size={12} className="text-gray-400" />
+                        Updated: {formatDateTime(order.statusUpdatedAt)}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Stepper */}
+                  {/* ============ STEPPER ============ */}
                   <div className="px-2 sm:px-4 border-b border-gray-100 bg-white">
                     <OrderStepper status={currentStatus} order={order} />
                   </div>
 
-                  {/* Products */}
-                  <div className="px-4 sm:px-6 py-4 sm:py-5">
-                    <div className="space-y-3">
-                      {order.items?.map((item, index) => (
-                        <div
-                          key={item.id || index}
-                          className="flex gap-3 sm:gap-4 items-center p-3 rounded-xl border border-gray-100 bg-gray-50/50 hover:bg-gray-50 transition"
-                        >
-                          <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-lg sm:rounded-xl overflow-hidden bg-white border border-gray-100 flex-shrink-0">
-                            <img
-                              src={item.image}
-                              alt={item.title}
-                              className="w-full h-full object-contain p-1"
-                              onError={(e) => {
-                                e.target.src =
-                                  "https://via.placeholder.com/80?text=No+Img";
-                              }}
-                            />
-                          </div>
+                  {/* ============ RECEIPT BODY ============ */}
+                  <div className="px-4 sm:px-6 pt-5 pb-4 bg-white">
+                    <div className="flex items-center justify-between mb-3">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400">
+                        Items
+                      </p>
+                      <p className="text-[11px] font-semibold text-gray-400">
+                        {items.length} item{items.length !== 1 ? "s" : ""}
+                      </p>
+                    </div>
 
-                          <div className="flex-1 min-w-0">
-                            <h3 className="font-semibold text-gray-900 text-sm sm:text-base line-clamp-2">
-                              {item.title}
-                            </h3>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-1 text-xs sm:text-sm text-gray-500">
-                              <span>Qty: {item.quantity}</span>
-                              <span>•</span>
-                              <span>
-                                ₹
-                                {Number(item.price || 0).toLocaleString(
-                                  "en-IN"
-                                )}{" "}
-                                / unit
+                    <div className="border-t border-dashed border-gray-300">
+                      {items.map((item, index) => {
+                        const qty = Number(item.quantity || 1);
+                        const unit = Number(item.price || 0);
+                        const lineTotal = unit * qty;
+                        const hasTransport = Number(item.transportLine) > 0;
+
+                        return (
+                          <div
+                            key={item.id || index}
+                            className="py-3 border-b border-dashed border-gray-200 last:border-b-0"
+                          >
+                            <div className="flex gap-3 items-start">
+                              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden bg-gray-50 border border-gray-100 flex-shrink-0">
+                                <img
+                                  src={item.image}
+                                  alt={item.title}
+                                  className="w-full h-full object-contain p-1"
+                                  onError={(e) => {
+                                    e.target.src =
+                                      "https://via.placeholder.com/80?text=No+Img";
+                                  }}
+                                />
+                              </div>
+
+                              <div className="flex-1 min-w-0">
+                                <h3 className="font-semibold text-gray-900 text-sm line-clamp-2">
+                                  {item.title}
+                                </h3>
+                                <p className="mt-0.5 text-xs text-gray-500 font-mono">
+                                  {qty} × {inr(unit)}
+                                </p>
+                                <span className="inline-flex items-center gap-1 mt-1 text-[11px] font-semibold text-indigo-600">
+                                  <Tag size={10} />
+                                  HSN {item.hsnCode ? item.hsnCode : "-"}
+                                </span>
+                              </div>
+
+                              <p className="font-mono font-bold text-gray-900 text-sm flex-shrink-0">
+                                {inr(lineTotal)}
+                              </p>
+                            </div>
+
+                            {/* Per-product transport – highlighted */}
+                            <div
+                              className={`mt-2.5 ml-0 sm:ml-[68px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs ${
+                                hasTransport
+                                  ? "bg-amber-50 border-amber-300 text-amber-900"
+                                  : "bg-gray-50 border-gray-200 text-gray-400"
+                              }`}
+                              style={
+                                hasTransport
+                                  ? { animation: "transportGlow 2.4s ease-in-out infinite" }
+                                  : undefined
+                              }
+                            >
+                              <span className="inline-flex items-center gap-1.5 font-semibold">
+                                <Truck size={13} />
+                                Transport
+                                {hasTransport && item.transportPerUnit > 0 && (
+                                  <span className="font-mono font-medium text-amber-700/80">
+                                    ({inr(item.transportPerUnit)} × {qty})
+                                  </span>
+                                )}
                               </span>
-                              <span>•</span>
-                              {/* Per-product HSN: DB value or "-" */}
-                              <span className="inline-flex items-center gap-1 font-semibold text-indigo-600">
-                                <Tag size={11} />
-                                HSN {item.hsnCode ? item.hsnCode : "-"}
+                              <span
+                                className={`font-mono ${
+                                  hasTransport ? "font-extrabold" : "font-semibold"
+                                }`}
+                              >
+                                {hasTransport ? inr(item.transportLine) : "-"}
                               </span>
                             </div>
                           </div>
+                        );
+                      })}
+                    </div>
 
-                          <div className="text-right flex-shrink-0">
-                            <p className="text-xs text-gray-400">Total</p>
-                            <p className="font-bold text-gray-900 text-sm sm:text-base">
-                              ₹
-                              {(
-                                Number(item.price || 0) *
-                                Number(item.quantity || 1)
-                              ).toLocaleString("en-IN")}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+                    {/* ============ TOTALS ============ */}
+                    <div className="mt-3 pt-3 border-t border-dashed border-gray-300 space-y-1.5 text-sm">
+                      <div className="flex justify-between text-gray-600">
+                        <span>Items subtotal</span>
+                        <span className="font-mono">{inr(itemsSubtotal)}</span>
+                      </div>
+                      <div
+                        className={`flex justify-between items-center ${
+                          transportTotal > 0
+                            ? "text-amber-800 font-semibold"
+                            : "text-gray-400"
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <Truck size={14} />
+                          Transport charge
+                        </span>
+                        <span className="font-mono">
+                          {transportTotal > 0 ? inr(transportTotal) : "-"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center pt-2 mt-1 border-t border-gray-200">
+                        <span className="font-bold text-gray-900">Total</span>
+                        <span className="font-mono font-extrabold text-lg text-gray-900">
+                          {inr(grandTotal)}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Actions */}
-                  <div className="px-4 sm:px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  {/* Perforated receipt edge */}
+                  <div
+                    className="h-3 bg-white"
+                    style={{
+                      backgroundImage:
+                        "radial-gradient(circle at 6px 0, #f8fafc 5px, transparent 5.5px)",
+                      backgroundSize: "12px 12px",
+                      backgroundRepeat: "repeat-x",
+                    }}
+                    aria-hidden
+                  />
+
+                  {/* ============ ACTIONS ============ */}
+                  <div className="px-4 sm:px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col gap-4">
                     <div>
                       <p className="text-xs text-gray-500 mb-2.5 font-medium uppercase tracking-wide">
                         Update Status
                       </p>
-                      <div className="flex flex-wrap gap-2 sm:gap-3">
+                      <div className="flex flex-wrap gap-2">
                         <button
                           disabled={
-                            currentStatus === "Pending" ||
-                            isUpdating ||
-                            isDeleting
+                            currentStatus === "Pending" || isUpdating || isDeleting
                           }
                           onClick={() => updateStatus(order._id, "Pending")}
                           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-amber-500 text-white hover:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
@@ -693,9 +832,7 @@ const AdminOrders = () => {
                         </button>
                         <button
                           disabled={
-                            currentStatus === "Confirmed" ||
-                            isUpdating ||
-                            isDeleting
+                            currentStatus === "Confirmed" || isUpdating || isDeleting
                           }
                           onClick={() => updateStatus(order._id, "Confirmed")}
                           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
@@ -705,9 +842,7 @@ const AdminOrders = () => {
                         </button>
                         <button
                           disabled={
-                            currentStatus === "Shipped" ||
-                            isUpdating ||
-                            isDeleting
+                            currentStatus === "Shipped" || isUpdating || isDeleting
                           }
                           onClick={() => updateStatus(order._id, "Shipped")}
                           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
@@ -717,9 +852,7 @@ const AdminOrders = () => {
                         </button>
                         <button
                           disabled={
-                            currentStatus === "Delivered" ||
-                            isUpdating ||
-                            isDeleting
+                            currentStatus === "Delivered" || isUpdating || isDeleting
                           }
                           onClick={() => updateStatus(order._id, "Delivered")}
                           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
@@ -729,9 +862,7 @@ const AdminOrders = () => {
                         </button>
                         <button
                           disabled={
-                            currentStatus === "Cancelled" ||
-                            isUpdating ||
-                            isDeleting
+                            currentStatus === "Cancelled" || isUpdating || isDeleting
                           }
                           onClick={() => updateStatus(order._id, "Cancelled")}
                           className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-sm"
@@ -742,7 +873,15 @@ const AdminOrders = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-end sm:items-center">
+                    <div className="flex items-center justify-between gap-3">
+                      {isUpdating ? (
+                        <p className="text-xs text-indigo-600 flex items-center gap-1.5">
+                          <RefreshCw size={12} className="animate-spin" />
+                          Updating status...
+                        </p>
+                      ) : (
+                        <span />
+                      )}
                       <button
                         disabled={isUpdating || isDeleting}
                         onClick={() => {
@@ -755,13 +894,6 @@ const AdminOrders = () => {
                         Delete Order
                       </button>
                     </div>
-
-                    {isUpdating && (
-                      <p className="text-xs text-indigo-600 mt-2 flex items-center gap-1.5">
-                        <RefreshCw size={12} className="animate-spin" />
-                        Updating status...
-                      </p>
-                    )}
                   </div>
                 </div>
               );
@@ -812,8 +944,7 @@ const AdminOrders = () => {
                 </button>
                 <button
                   disabled={
-                    confirmText !== "DELETE" ||
-                    deletingId === orderToDelete._id
+                    confirmText !== "DELETE" || deletingId === orderToDelete._id
                   }
                   onClick={handleDeleteOrder}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 text-white text-sm font-semibold hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-md"
