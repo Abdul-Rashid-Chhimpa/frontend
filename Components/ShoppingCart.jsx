@@ -80,6 +80,40 @@ const ShoppingCart = () => {
     );
   };
 
+  // ======================================================
+  // TRANSPORT CHARGE (per product line, quantity-tier based)
+  // ------------------------------------------------------
+  // Product ke pricing tiers me jo transportCharge hota hai wo yahan use hota hai.
+  // Cart me quantity jis tier me aati hai, usi tier ka charge lagta hai.
+  // Pricing tiers cart item me na ho to add-to-cart ke time save hua
+  // item.transportCharge / selectedOption.transportCharge use hota hai.
+  // Ye charge product ke us line ke liye ek baar lagta hai (per unit nahi).
+  // ======================================================
+  const getTransportCharge = (item) => {
+    const qty = Number(item.quantity || 1);
+
+    if (Array.isArray(item.pricing) && item.pricing.length > 0) {
+      const tiers = item.pricing
+        .map((tier) => ({
+          minQty: Number(tier.quantity || tier.minQty || 1),
+          charge: Number(tier.transportCharge) || 0,
+        }))
+        .sort((a, b) => a.minQty - b.minQty);
+
+      let active = tiers[0];
+      for (const tier of tiers) {
+        if (qty >= tier.minQty) active = tier;
+        else break;
+      }
+      return active?.charge || 0;
+    }
+
+    return (
+      Number(item.transportCharge ?? item.selectedOption?.transportCharge ?? 0) ||
+      0
+    );
+  };
+
   // ---- STOCK-SAFE QTY CONTROLS ----
   const handleDecrease = (item) => {
     const itemId = getItemId(item);
@@ -136,9 +170,21 @@ const ShoppingCart = () => {
     }, 0);
   }, [cart]);
 
+  // NEW: saare products ka total transport charge
+  const transportTotal = useMemo(() => {
+    return cart.reduce((total, item) => total + getTransportCharge(item), 0);
+  }, [cart]);
+
+  // NEW: how many items have a transport charge (summary me dikhane ke liye)
+  const transportItemsCount = useMemo(
+    () => cart.filter((item) => getTransportCharge(item) > 0).length,
+    [cart]
+  );
+
+  // Grand Total = Subtotal + GST + Transport
   const grandTotal = useMemo(
-    () => Math.round(subTotal + gst),
-    [subTotal, gst]
+    () => Math.round(subTotal + gst + transportTotal),
+    [subTotal, gst, transportTotal]
   );
 
   const isNewProduct = (item) => {
@@ -330,6 +376,8 @@ const ShoppingCart = () => {
             gstRate,
             gstAmount: Math.round(itemGst),
             lineTotal,
+            // NEW: is product line ka transport charge
+            transportCharge: getTransportCharge(item),
             selectedOption: item.selectedOption || null,
             hsnCode: item.hsnCode || "",
           };
@@ -337,6 +385,8 @@ const ShoppingCart = () => {
         totalItems,
         subTotal,
         gst: Math.round(gst),
+        // NEW: total transport charge (grand total me included hai)
+        transportCharge: Math.round(transportTotal),
         totalAmount: Number(grandTotal),
       };
 
@@ -573,6 +623,9 @@ const ShoppingCart = () => {
                     const isNew = isNewProduct(item);
                     const offerText = getOfferLabel(item);
 
+                    // NEW: is product ka transport charge
+                    const itemTransport = getTransportCharge(item);
+
                     return (
                       <div
                         key={`${itemId}-${getOptionQty(item)}-${unitPrice}-${index}`}
@@ -669,6 +722,20 @@ const ShoppingCart = () => {
                                 }}
                               >
                                 GST: {itemGstRate}%
+                              </span>
+                            )}
+                            {/* NEW: transport charge badge (sirf jinka charge hai) */}
+                            {itemTransport > 0 && (
+                              <span
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border"
+                                style={{
+                                  background: "#FFF7E6",
+                                  color: "#92560A",
+                                  borderColor: "#F5D9A3",
+                                }}
+                              >
+                                <Truck size={12} />
+                                Transport: ₹{itemTransport.toLocaleString()}
                               </span>
                             )}
                           </div>
@@ -770,6 +837,15 @@ const ShoppingCart = () => {
                               >
                                 ₹{lineTotal.toLocaleString()}
                               </p>
+                              {/* NEW: line total ke neeche transport alag se */}
+                              {itemTransport > 0 && (
+                                <p
+                                  className="text-[11px] font-semibold mt-0.5"
+                                  style={{ color: "#92560A" }}
+                                >
+                                  + ₹{itemTransport.toLocaleString()} transport
+                                </p>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -837,6 +913,36 @@ const ShoppingCart = () => {
                       <span className="font-semibold" style={{ color: INK }}>
                         ₹{Math.round(gst).toLocaleString()}
                       </span>
+                    </div>
+                  )}
+
+                  {/* NEW: TRANSPORT CHARGE (sirf tab jab kisi product ka charge ho) */}
+                  {transportTotal > 0 && (
+                    <div
+                      className="rounded-xl px-3 py-2.5 border"
+                      style={{
+                        background: "#FFF7E6",
+                        borderColor: "#F5D9A3",
+                      }}
+                    >
+                      <div
+                        className="flex justify-between items-center font-semibold"
+                        style={{ color: "#92560A" }}
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <Truck size={15} />
+                          Transport charge
+                        </span>
+                        <span>+ ₹{Math.round(transportTotal).toLocaleString()}</span>
+                      </div>
+                      <p
+                        className="text-[11px] mt-1"
+                        style={{ color: "#92560A", opacity: 0.85 }}
+                      >
+                        {transportItemsCount} product
+                        {transportItemsCount !== 1 ? "s" : ""} par lagu
+                        (quantity ke hisaab se)
+                      </p>
                     </div>
                   )}
                 </div>
