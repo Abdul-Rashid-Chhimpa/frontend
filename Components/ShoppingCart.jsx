@@ -929,8 +929,8 @@ const ShoppingCart = () => {
                         className="text-[11px] mt-1"
                         style={{ color: "#92560A", opacity: 0.85 }}
                       >
-                        {transportItemsCount} product
-                        {transportItemsCount !== 1 ? "s" : ""} par lagu
+                        Applies to {transportItemsCount} 
+                        {transportItemsCount !== 1 ? "s" : ""}
                       </p>
                     </div>
                   )}
