@@ -16,6 +16,10 @@ import { useNavigate } from "react-router-dom";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
 
+// true  => DB tier ka transportCharge PER UNIT hai (charge x qty)
+// false => DB tier ka transportCharge us item line ka fixed charge hai
+const TRANSPORT_PER_UNIT = true;
+
 // ======================================================
 // NUMBER TO WORDS
 // ======================================================
@@ -74,6 +78,36 @@ const buildInvoiceNumberMap = (allOrders) => {
 };
 
 // ======================================================
+// TRANSPORT (sirf DB ke product.pricing[] se)
+// ======================================================
+// Qty ke hisaab se tier: sabse bada tier jiska quantity <= order qty
+const getPricingTierForQty = (pricing, qty) => {
+  if (!Array.isArray(pricing) || pricing.length === 0) return null;
+  const sorted = [...pricing].sort(
+    (x, y) => Number(x.quantity || 0) - Number(y.quantity || 0)
+  );
+  let chosen = sorted[0];
+  for (const tier of sorted) {
+    if (Number(tier.quantity || 0) <= qty) chosen = tier;
+    else break;
+  }
+  return chosen;
+};
+
+// Return: us item line ka transport amount (0 = admin ne set nahi kiya => "-")
+const getItemTransportFromDB = (item, product) => {
+  const qty = Number(item.quantity || item.qty || 1);
+  const pricing =
+    product?.pricing ||
+    (item.productId && typeof item.productId === "object" ? item.productId.pricing : null);
+
+  const tier = getPricingTierForQty(pricing, qty);
+  const charge = Number(tier?.transportCharge || 0);
+  if (!(charge > 0)) return 0;
+  return TRANSPORT_PER_UNIT ? charge * qty : charge;
+};
+
+// ======================================================
 // MAIN COMPONENT
 // ======================================================
 const AdminBills = () => {
@@ -100,7 +134,7 @@ const AdminBills = () => {
     ifscCode: "IDFB0043314",
     bankAddress: "NAGAUR-341001 (RAJ)",
     proprietor: "Mohammed Arif",
-    // TODO: apna sahi UPI ID yahan daalein (jaise screenshot me dikhaya gaya hai)
+    // TODO: apna sahi UPI ID yahan daalein
     upiId: "pedwalifecreation4u@idfcfirst",
   };
 
@@ -111,15 +145,20 @@ const AdminBills = () => {
     try {
       setLoading(true);
 
+      // Latest product data (GST + pricing tiers with transportCharge)
       let gstMap = {};
+      let productMap = {};
       try {
         const prodRes = await axios.get(`${API_BASE}/api/products`);
         const allProducts = prodRes.data.products || prodRes.data || [];
         allProducts.forEach((p) => {
-          if (p._id) gstMap[String(p._id)] = p.gst !== undefined ? Number(p.gst) : 0;
+          if (p._id) {
+            gstMap[String(p._id)] = p.gst !== undefined ? Number(p.gst) : 0;
+            productMap[String(p._id)] = p;
+          }
         });
       } catch (prodErr) {
-        console.error("Failed fetching product GST list:", prodErr);
+        console.error("Failed fetching product list:", prodErr);
       }
 
       const token = localStorage.getItem("token");
@@ -137,6 +176,8 @@ const AdminBills = () => {
         const itemsList = order.items || order.orderItems || [];
         const updatedItems = itemsList.map((item) => {
           const pId = String(item.productId?._id || item.productId || item.id || item._id || "");
+
+          // ---- GST ----
           let dynamicGst = 0;
           if (item.gst !== undefined && item.gst !== null && Number(item.gst) >= 0) {
             dynamicGst = Number(item.gst);
@@ -149,7 +190,11 @@ const AdminBills = () => {
           ) {
             dynamicGst = Number(item.productId.gst);
           }
-          return { ...item, gst: dynamicGst };
+
+          // ---- TRANSPORT (admin ne DB me jo set kiya wahi) ----
+          const transportLine = getItemTransportFromDB(item, productMap[pId]);
+
+          return { ...item, gst: dynamicGst, transportLine };
         });
 
         return {
@@ -308,45 +353,6 @@ const AdminBills = () => {
   };
 
   // ====================================================
-  // SHIPPING / TRANSPORT FEE
-  // ====================================================
-  const extractShippingFee = (order) => {
-    let fee = Number(
-      order.shippingCharge ??
-        order.deliveryFee ??
-        order.shippingCost ??
-        order.deliveryCharge ??
-        order.shippingAmount ??
-        order.delivery?.charge ??
-        0
-    );
-
-    const itemsList = order.items || order.orderItems || [];
-    if (fee === 0 && Array.isArray(itemsList)) {
-      itemsList.forEach((item) => {
-        fee += Number(
-          item.deliveryCharge ??
-            item.deliveryFee ??
-            item.shippingCharge ??
-            item.delivery?.charge ??
-            0
-        );
-      });
-    }
-
-    if (fee === 0 && order.totalAmount && itemsList.length > 0) {
-      const itemsSum = itemsList.reduce(
-        (acc, it) => acc + Number(it.price || 0) * Number(it.quantity || it.qty || 1),
-        0
-      );
-      if (Number(order.totalAmount) > itemsSum) {
-        fee = Number(order.totalAmount) - itemsSum;
-      }
-    }
-    return fee;
-  };
-
-  // ====================================================
   // PRINT INVOICE
   // ====================================================
   const handlePrintInvoice = (order) => {
@@ -365,20 +371,20 @@ const AdminBills = () => {
       : "N/A";
 
     const itemsList = order.items || order.orderItems || [];
-    const shippingFee = extractShippingFee(order);
     const invoiceNumber = order.invoiceNo || `${INVOICE_PREFIX}/00-00/1001`;
     const casesText =
       Number(order.casesNumber) > 0 ? String(order.casesNumber) : "_______________";
 
-    // Transport charge shown as "-" when there isn't one, as a plain string when there is.
-    const transportChargeDisplay =
-      shippingFee > 0
-        ? `Rs. ${shippingFee.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-        : "-";
+    const money = (n) =>
+      `Rs. ${Number(n).toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
 
     let itemsTableRows = "";
     let calculatedItemsTotal = 0;
     let calculatedTotalGstAmount = 0;
+    let totalTransport = 0;
 
     itemsList.forEach((item, i) => {
       const unitPrice = Number(item.price || 0);
@@ -386,9 +392,11 @@ const AdminBills = () => {
       const lineTotal = unitPrice * qty;
       const itemGstRate = Number(item.gst || 0);
       const totalTaxAmt = itemGstRate > 0 ? (lineTotal * itemGstRate) / 100 : 0;
+      const lineTransport = Number(item.transportLine || 0);
 
       calculatedItemsTotal += lineTotal;
       calculatedTotalGstAmount += totalTaxAmt;
+      totalTransport += lineTransport;
 
       itemsTableRows += `
         <tr>
@@ -398,7 +406,7 @@ const AdminBills = () => {
           <td style="text-align:center;">${qty}</td>
           <td style="text-align:center;">${item.unit || "PCS"}</td>
           <td style="text-align:right;">Rs. ${unitPrice.toFixed(2)}</td>
-          <td style="text-align:right;font-weight:bold;">Rs. ${lineTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+          <td style="text-align:right;font-weight:bold;">${money(lineTotal)}</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">${item.discount || "-"}</td>
           <td style="text-align:center;font-weight:bold;">${itemGstRate}%</td>
@@ -407,7 +415,7 @@ const AdminBills = () => {
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
+          <td style="text-align:right;font-weight:bold;">${lineTransport > 0 ? money(lineTransport) : "-"}</td>
         </tr>
       `;
     });
@@ -423,8 +431,11 @@ const AdminBills = () => {
       `;
     }
 
-    const computedGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + shippingFee;
-    const finalGrandTotal = Number(order.totalAmount || computedGrandTotal);
+    // Transport total: kisi product ka nahi hai to "-"
+    const transportChargeDisplay = totalTransport > 0 ? money(totalTransport) : "-";
+
+    // Grand total = items + GST + DB transport (rows se match karta hai)
+    const finalGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + totalTransport;
     const amountInWords = numberToWords(finalGrandTotal);
 
     const customerName = order.customerName || order.user?.name || "Customer";
@@ -432,7 +443,7 @@ const AdminBills = () => {
     const customerState = order.shippingAddress?.state || order.user?.state || "Rajasthan";
     const customerGstin = order.gstin || order.user?.gstin || "N/A";
 
-    // Payment QR code (UPI deep link) — pre-filled with amount so the customer can scan & pay directly.
+    // Payment QR code (UPI deep link) — amount pre-filled
     const upiString = `upi://pay?pa=${encodeURIComponent(
       companyDetails.upiId
     )}&pn=${encodeURIComponent(companyDetails.name)}&am=${finalGrandTotal.toFixed(
@@ -536,12 +547,11 @@ const AdminBills = () => {
             ${itemsTableRows}
             <tr class="total-row">
               <td colspan="6" style="text-align:right;">Total</td>
-              <td style="text-align:right;">Rs. ${finalGrandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+              <td style="text-align:right;">${money(finalGrandTotal)}</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:right;">Rs. ${calculatedTotalGstAmount.toFixed(2)}</td>
-              <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
@@ -553,7 +563,7 @@ const AdminBills = () => {
         <table class="summary-table">
           <tr>
             <td style="width:200px;font-weight:bold;">Total Taxable Value</td>
-            <td style="font-weight:bold;">Rs. ${calculatedItemsTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td style="font-weight:bold;">${money(calculatedItemsTotal)}</td>
           </tr>
           <tr>
             <td style="font-weight:bold;">Total GST Amount</td>
@@ -565,7 +575,7 @@ const AdminBills = () => {
           </tr>
           <tr>
             <td style="font-weight:bold;">Total Invoice Value (in figure)</td>
-            <td style="font-weight:bold;font-size:12px;">Rs. ${finalGrandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td style="font-weight:bold;font-size:12px;">${money(finalGrandTotal)}</td>
           </tr>
           <tr>
             <td style="font-weight:bold;">Total Invoice Value (in words)</td>
