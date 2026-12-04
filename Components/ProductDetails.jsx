@@ -9,6 +9,7 @@ import {
 } from "react";
 import toast from "react-hot-toast";
 import gsap from "gsap";
+import { motion } from "framer-motion";
 import {
   Package,
   ArrowLeft,
@@ -42,10 +43,15 @@ import {
   Info,
 } from "lucide-react";
 import { CartContext } from "../Components/Context";
+// NEW: "You may also like" section ke liye card (sirf yahin use hota hai)
+import { ProductCard } from "@/components/ui/product-card-2";
 import axios from "axios";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
 const FAV_KEY = "pedwal_favorite_products";
+
+// NEW: similar products section me max kitne cards dikhane hain
+const SIMILAR_LIMIT = 8;
 
 // Backdrop tints
 const TINTS = ["#6366f1", "#f59e0b", "#10b981", "#ec4899", "#0ea5e9", "#8b5cf6"];
@@ -109,6 +115,38 @@ const getReviewCount = (product) =>
   Number(product?.reviewCount) ||
   Number(product?.numReviews) ||
   0;
+
+// ======================================================
+// NEW: SIMILAR PRODUCTS HELPERS
+// ======================================================
+
+// 1 unit ka base price (pricing array me quantity 1 wali entry, warna sabse chhoti quantity)
+const getUnitBasePrice = (p) => {
+  if (Array.isArray(p?.pricing) && p.pricing.length > 0) {
+    const unitEntry = p.pricing.find((item) => Number(item.quantity) === 1);
+    if (unitEntry) return Number(unitEntry.price) || 0;
+    const sorted = [...p.pricing].sort(
+      (a, b) =>
+        (Number(a.quantity || a.minQty) || 0) -
+        (Number(b.quantity || b.minQty) || 0)
+    );
+    return Number(sorted[0]?.price) || 0;
+  }
+  return Number(p?.price || 0);
+};
+
+const getDiscountOf = (p) => Number(p?.discountPercent || p?.offer || 0) || 0;
+
+// Kitna similar hai: variantGroup > category > brand/material
+const similarityScore = (base, other) => {
+  if (!base || !other) return 0;
+  let score = 0;
+  if (base.variantGroup && base.variantGroup === other.variantGroup) score += 4;
+  if (base.category && base.category === other.category) score += 3;
+  if (base.brand && base.brand === other.brand) score += 1;
+  if (base.material && base.material === other.material) score += 1;
+  return score;
+};
 
 // ======================================================
 // STARS
@@ -260,6 +298,26 @@ const StockBattery = ({ stock, capacity = 100 }) => {
 };
 
 // ======================================================
+// NEW: SIMILAR PRODUCTS ANIMATION VARIANTS
+// ======================================================
+const similarContainerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.08 },
+  },
+};
+
+const similarItemVariants = {
+  hidden: { y: 20, opacity: 0 },
+  visible: {
+    y: 0,
+    opacity: 1,
+    transition: { type: "spring", stiffness: 100, damping: 12 },
+  },
+};
+
+// ======================================================
 // PRODUCT DETAILS
 // ======================================================
 const ProductDetails = () => {
@@ -274,6 +332,10 @@ const ProductDetails = () => {
   const [selectedImage, setSelectedImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
+
+  // NEW: similar products ke liye saare products
+  const [allProducts, setAllProducts] = useState([]);
+  const [similarLoading, setSimilarLoading] = useState(true);
 
   // cart button animation, like
   const [cartState, setCartState] = useState("idle");
@@ -389,6 +451,11 @@ const ProductDetails = () => {
   const batteryCapacity = Math.max(backendStock, 100);
   const isOutOfStock = maxStock <= 0;
 
+  // ================= NEW: product badalne par page ke top par jao =================
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [id]);
+
   // ================= FETCH PRODUCT =================
   useEffect(() => {
     let isMounted = true;
@@ -463,6 +530,39 @@ const ProductDetails = () => {
       isMounted = false;
     };
   }, [id, location.state]);
+
+  // ================= NEW: SAARE PRODUCTS (similar section ke liye, ek hi baar) =================
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchAll = async () => {
+      try {
+        const viewerId = getViewerId();
+        const { data } = await axios.get(`${API_BASE}/api/products`, {
+          timeout: 60000,
+          headers: { "x-user-id": viewerId },
+          params: { userId: viewerId },
+        });
+
+        const list = Array.isArray(data)
+          ? data
+          : data?.products || data?.data || [];
+
+        if (isMounted) setAllProducts(Array.isArray(list) ? list : []);
+      } catch (err) {
+        // similar section optional hai, fail ho to chup-chap hide ho jayega
+        if (isMounted) setAllProducts([]);
+      } finally {
+        if (isMounted) setSimilarLoading(false);
+      }
+    };
+
+    fetchAll();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // ================= FAVOURITE (local) =================
   useEffect(() => {
@@ -557,6 +657,37 @@ const ProductDetails = () => {
       "";
     return String(raw).slice(0, 14);
   }, [product]);
+
+  // ================= NEW: SIMILAR PRODUCTS =================
+  // Pehle same variantGroup/category/brand/material wale, kam hon to baaki products se bhar do.
+  const similarProducts = useMemo(() => {
+    if (!product) return [];
+    const currentId = String(product._id || product.id || id);
+
+    const others = allProducts.filter(
+      (p) => String(p._id || p.id) !== currentId
+    );
+
+    const scored = others
+      .map((p) => ({ p, score: similarityScore(product, p) }))
+      .sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        // same score par in-stock pehle
+        return (Number(b.p.stock) > 0 ? 1 : 0) - (Number(a.p.stock) > 0 ? 1 : 0);
+      });
+
+    const related = scored.filter((x) => x.score > 0).map((x) => x.p);
+
+    // 4 se kam related mile to baaki products se fill karo
+    if (related.length >= 4) return related.slice(0, SIMILAR_LIMIT);
+
+    const rest = scored.filter((x) => x.score === 0).map((x) => x.p);
+    return [...related, ...rest].slice(0, SIMILAR_LIMIT);
+  }, [allProducts, product, id]);
+
+  const openSimilarProduct = (p) => {
+    navigate(`/product/${p._id || p.id}`, { state: { product: p } });
+  };
 
   // ======================================================
   // GSAP EFFECTS (kept same as original)
@@ -1527,6 +1658,104 @@ const ProductDetails = () => {
             </div>
           </aside>
         </div>
+
+        {/* =====================================================
+            NEW: YOU MAY ALSO LIKE (similar products)
+            ProductCard (product-card-2) sirf yahin use hua hai
+        ===================================================== */}
+        {similarLoading && (
+          <section className="mt-12 sm:mt-16" aria-label="Loading similar products">
+            <div className="h-7 w-52 rounded-lg bg-gray-200/70 animate-pulse mb-6" />
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-72 rounded-xl border border-gray-100 bg-white/70 animate-pulse"
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!similarLoading && similarProducts.length > 0 && (
+          <section className="mt-12 sm:mt-16" aria-labelledby="pdx-similar-title">
+            <div className="mb-6 sm:mb-8 flex items-end justify-between gap-3">
+              <div>
+                <h2
+                  id="pdx-similar-title"
+                  className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-gray-900"
+                >
+                  You may also like
+                </h2>
+                <div className="mt-2 h-1 w-14 rounded-full bg-gradient-to-r from-indigo-600 to-amber-500" />
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:underline underline-offset-4 transition"
+              >
+                View all products
+              </button>
+            </div>
+
+            <motion.div
+              className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4"
+              variants={similarContainerVariants}
+              initial="hidden"
+              whileInView="visible"
+              viewport={{ once: true, margin: "-60px" }}
+            >
+              {similarProducts.map((p) => {
+                const base = getUnitBasePrice(p);
+                const disc = getDiscountOf(p);
+                const finalPrice =
+                  disc > 0 && disc < 100
+                    ? Math.round(base * (1 - disc / 100))
+                    : base;
+                const hasOffer = disc > 0 && finalPrice < base;
+                const inStock = Number(p.stock) > 0;
+
+                const tagline =
+                  [p.brand, p.material].filter(Boolean).join(" · ") ||
+                  p.category ||
+                  "";
+
+                const offerText = hasOffer
+                  ? p.discountNote
+                    ? `${disc}% OFF · ${p.discountNote}`
+                    : `${disc}% OFF`
+                  : inStock
+                  ? `${p.stock} in stock`
+                  : "Out of stock";
+
+                return (
+                  <motion.div
+                    key={p._id || p.id}
+                    variants={similarItemVariants}
+                    className="h-full"
+                  >
+                    <ProductCard
+                      imageUrl={getProductImages(p)[0]}
+                      name={p.name}
+                      tagline={tagline}
+                      price={finalPrice}
+                      originalPrice={hasOffer ? base : undefined}
+                      offerText={offerText}
+                      // mobile par 2 columns hain, isliye padding kam
+                      className="cursor-pointer p-3 sm:p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                      role="link"
+                      tabIndex={0}
+                      onClick={() => openSimilarProduct(p)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") openSimilarProduct(p);
+                      }}
+                    />
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          </section>
+        )}
 
         {/* =====================================================
             FULL SCREEN IMAGE VIEWER
