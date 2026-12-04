@@ -8,28 +8,10 @@ import {
 } from "lucide-react";
 import { cn } from "../src/lib/utils";
 
-interface ProductCardProps {
-  imageUrl?: string;
-  name: string;
-  tagline?: string;
-  category?: string;
-  price: number;
-  originalPrice?: number;
-  offerText?: string;
-  rating?: number;
-  reviewCount?: number;
-  stock?: number;
-  className?: string;
-  role?: React.AriaRole;
-  tabIndex?: number;
-  onClick?: () => void;
-  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
-}
-
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=800&q=85";
 
-const formatPrice = (value: number) =>
+const formatPrice = (value) =>
   `₹${(Number(value) || 0).toLocaleString("en-IN", {
     maximumFractionDigits: 2,
   })}`;
@@ -50,21 +32,22 @@ export function ProductCard({
   tabIndex = 0,
   onClick,
   onKeyDown,
-}: ProductCardProps) {
-  const hasDiscount =
-    Number(originalPrice) > Number(price);
+}) {
+  const safeRating = Math.min(5, Math.max(0, Number(rating) || 0));
+  const safePrice = Number(price) || 0;
+  const safeOriginalPrice = Number(originalPrice) || 0;
+
+  const hasDiscount = safeOriginalPrice > safePrice;
 
   const discount = hasDiscount
     ? Math.round(
-        ((originalPrice! - price) / originalPrice!) * 100
+        ((safeOriginalPrice - safePrice) / safeOriginalPrice) * 100
       )
     : 0;
 
-  const isOutOfStock = stock <= 0;
+  const isOutOfStock = Number(stock) <= 0;
 
-  const handleKeyDown: React.KeyboardEventHandler<
-    HTMLDivElement
-  > = (event) => {
+  const handleKeyDown = (event) => {
     if (
       (event.key === "Enter" || event.key === " ") &&
       onClick
@@ -99,7 +82,7 @@ export function ProductCard({
         <div className="relative flex h-[205px] items-center justify-center overflow-hidden sm:h-[225px]">
           <img
             src={imageUrl || FALLBACK_IMAGE}
-            alt={name}
+            alt={name || "Product"}
             loading="lazy"
             onError={(event) => {
               event.currentTarget.onerror = null;
@@ -168,7 +151,7 @@ export function ProductCard({
                 key={index}
                 size={13}
                 className={
-                  index < Math.round(rating)
+                  index < Math.round(safeRating)
                     ? "fill-amber-400 text-amber-400"
                     : "fill-slate-100 text-slate-300"
                 }
@@ -177,11 +160,11 @@ export function ProductCard({
           </div>
 
           <span className="text-xs font-semibold text-slate-700">
-            {rating.toFixed(1)}
+            {safeRating.toFixed(1)}
           </span>
 
           <span className="text-[10px] text-slate-400">
-            ({reviewCount})
+            ({Number(reviewCount) || 0})
           </span>
         </div>
 
@@ -189,12 +172,12 @@ export function ProductCard({
         <div className="mt-auto pt-4">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xl font-extrabold tracking-tight text-indigo-600">
-              {formatPrice(price)}
+              {formatPrice(safePrice)}
             </span>
 
             {hasDiscount && (
               <span className="text-xs font-medium text-slate-400 line-through">
-                {formatPrice(originalPrice!)}
+                {formatPrice(safeOriginalPrice)}
               </span>
             )}
           </div>
