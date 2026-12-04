@@ -170,6 +170,17 @@ export function CoverflowCarousel({
   const onPointerDown = (event) => {
     if (!count || event.button > 0) return;
 
+    // Do not start carousel dragging from interactive controls.
+    // Pointer capture on the frame can otherwise steal the button's click.
+    if (
+      event.target instanceof Element &&
+      event.target.closest(
+        "button, a, input, textarea, select, option, label, [role='button']"
+      )
+    ) {
+      return;
+    }
+
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
