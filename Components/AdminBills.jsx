@@ -17,6 +17,13 @@ import { useNavigate } from "react-router-dom";
 const API_BASE = "https://backend-3-axez.onrender.com";
 
 // ======================================================
+// LOGO (invoice header)
+// Apna logo "public" folder me rakho (jaise public/logo.png)
+// aur agar naam alag ho to sirf yahan path badal do.
+// ======================================================
+const LOGO_PATH = "/logowithqoute.png";
+
+// ======================================================
 // NUMBER TO WORDS
 // ======================================================
 const numberToWords = (num) => {
@@ -103,8 +110,7 @@ const isRajasthanState = (stateName, stateCode) => {
 
 // GST rate of an order item. Checks every field name orders have used
 // over time (gst, gstRate, gstPercent, gstPercentage, taxRate) before
-// falling back to the live product record. This is the fix for GST
-// silently showing as 0% when a field name didn't match.
+// falling back to the live product record.
 const readItemGstRate = (item, product, mapGst) => {
   const fromItem = [
     item?.gst,
@@ -127,9 +133,6 @@ const readItemGstRate = (item, product, mapGst) => {
 // ======================================================
 // TRANSPORT CHARGE (read from the database, never calculated here)
 // ======================================================
-// The value is used exactly as stored. No multiplying by quantity.
-// A product with no transport charge shows 0.00 on the bill.
-
 const TRANSPORT_KEYS = [
   "transportCharge",
   "transportationCharge",
@@ -146,8 +149,7 @@ const toAmount = (value) => {
 };
 
 // Reads a stored transport value from an object.
-// Returns undefined when the object has no such field at all
-// (so we can tell "stored as 0" apart from "never stored").
+// Returns undefined when the object has no such field at all.
 const readStoredTransport = (obj) => {
   if (!obj || typeof obj !== "object") return undefined;
 
@@ -160,7 +162,6 @@ const readStoredTransport = (obj) => {
 };
 
 // Pricing tier that applies to the ordered quantity
-// (only used to LOOK UP the stored charge of that tier)
 const getPricingTierForQty = (pricing, qty) => {
   if (!Array.isArray(pricing) || pricing.length === 0) return null;
   const sorted = [...pricing].sort(
@@ -175,9 +176,6 @@ const getPricingTierForQty = (pricing, qty) => {
 };
 
 // Transport amount for one order line, taken from the database.
-// 1) the value saved inside the order item (what the customer was charged)
-// 2) older orders: the value stored on the product's pricing tier
-// 3) otherwise 0
 const getItemTransportFromDB = (item, product) => {
   // 1) Saved on the order item itself (even if it is 0)
   const saved = readStoredTransport(item);
@@ -226,8 +224,6 @@ const AdminBills = () => {
     ifscCode: "IDFB0043314",
     bankAddress: "NAGAUR-341001 (RAJ)",
     proprietor: "Mohammed Arif",
-    // Matched to the real UPI ID already used on the customer invoice (MyOrders.jsx)
-    // — this was previously a different, mistyped ID ("@idfcfirst" vs "@idfcbank").
     upiId: "pedwallifecreation4u@idfcbank",
   };
 
@@ -274,7 +270,7 @@ const AdminBills = () => {
             item.productId && typeof item.productId === "object" ? item.productId : null;
           const product = productMap[pId] || populatedProduct;
 
-          // ---- GST (checks every field name orders have used, not just "gst") ----
+          // ---- GST ----
           const dynamicGst = readItemGstRate(item, product, gstMap[pId]);
 
           // ---- TRANSPORT (value stored in the database, used as-is) ----
@@ -467,10 +463,18 @@ const AdminBills = () => {
         maximumFractionDigits: 2,
       })}`;
 
+    // Absolute logo URL (print window ke liye)
+    const logoUrl = `${window.location.origin}${LOGO_PATH}`;
+
     // Rajasthan customer => CGST + SGST split. Any other state => full IGST.
     const customerState = getCustomerState(order);
-    const customerStateCode = order?.user?.stateCode || order?.stateCode || "";
-    const isIntraState = isRajasthanState(customerState, customerStateCode);
+    const rawStateCode =
+      order?.shippingAddress?.stateCode || order?.user?.stateCode || order?.stateCode || "";
+    const isIntraState = isRajasthanState(customerState, rawStateCode);
+    const customerStateCode = String(rawStateCode || "").trim() || (isIntraState ? "RJ (08)" : "-");
+
+    // Total columns in the items table (must match every row!)
+    const TOTAL_COLS = 15;
 
     let itemsTableRows = "";
     let calculatedItemsTotal = 0; // taxable value (price x qty), summed
@@ -498,13 +502,11 @@ const AdminBills = () => {
       let igstAmt = 0;
 
       if (isIntraState) {
-        // Rajasthan: GST split equally into CGST + SGST
         cgstRate = gstRate / 2;
         sgstRate = gstRate / 2;
         cgstAmt = taxAmt / 2;
         sgstAmt = taxAmt / 2;
       } else {
-        // Outside Rajasthan: full IGST
         igstRate = gstRate;
         igstAmt = taxAmt;
       }
@@ -520,45 +522,35 @@ const AdminBills = () => {
 
       itemsTableRows += `
         <tr>
-          <td style="text-align:center;">${i + 1}</td>
-          <td>${item.title || item.name || item.productId?.name || "Product Item"}</td>
-          <td style="text-align:center;">${(item.hsnCode || item.productId?.hsnCode || "").trim() || "-"}</td>
-          <td style="text-align:center;">${qty}</td>
-          <td style="text-align:center;">${item.unit || "PCS"}</td>
-          <td style="text-align:right;">${unitPrice.toFixed(2)}</td>
-          <td style="text-align:right;font-weight:bold;">${taxableValue.toFixed(2)}</td>
-          <td style="text-align:center;">${isIntraState ? cgstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? cgstAmt.toFixed(2) : "-"}</td>
-          <td style="text-align:center;">${isIntraState ? sgstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? sgstAmt.toFixed(2) : "-"}</td>
-          <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${!isIntraState ? igstAmt.toFixed(2) : "-"}</td>
-          <td style="text-align:right;">${lineTransport.toFixed(2)}</td>
-          <td style="text-align:right;font-weight:bold;">${lineTotal.toFixed(2)}</td>
+          <td class="c">${i + 1}</td>
+          <td class="l">${item.title || item.name || item.productId?.name || "Product Item"}</td>
+          <td class="c">${(item.hsnCode || item.productId?.hsnCode || "").toString().trim() || "-"}</td>
+          <td class="c">${qty}</td>
+          <td class="c">${item.unit || "PCS"}</td>
+          <td class="r">${unitPrice.toFixed(2)}</td>
+          <td class="r b">${taxableValue.toFixed(2)}</td>
+          <td class="c">${isIntraState ? cgstRate + "%" : "-"}</td>
+          <td class="r">${isIntraState ? cgstAmt.toFixed(2) : "-"}</td>
+          <td class="c">${isIntraState ? sgstRate + "%" : "-"}</td>
+          <td class="r">${isIntraState ? sgstAmt.toFixed(2) : "-"}</td>
+          <td class="c">${!isIntraState ? igstRate + "%" : "-"}</td>
+          <td class="r">${!isIntraState ? igstAmt.toFixed(2) : "-"}</td>
+          <td class="r">${lineTransport.toFixed(2)}</td>
+          <td class="r b">${lineTotal.toFixed(2)}</td>
         </tr>
       `;
     });
 
-    const totalFilledRows = itemsList.length;
-    const minRows = Math.max(10, totalFilledRows);
-    for (let i = totalFilledRows; i < minRows; i++) {
-      itemsTableRows += `
-        <tr>
-          <td>&nbsp;</td>
-          <td></td><td></td><td></td><td></td><td></td><td></td>
-          <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
-        </tr>
-      `;
+    // Empty filler rows — EXACTLY 15 cells each so no column ever goes blank/short
+    const minRows = Math.max(10, itemsList.length);
+    const emptyRow = `<tr class="empty-row">${"<td>&nbsp;</td>".repeat(TOTAL_COLS)}</tr>`;
+    for (let i = itemsList.length; i < minRows; i++) {
+      itemsTableRows += emptyRow;
     }
 
     // ------------------------------------------------
-    // GRAND TOTAL — always the amount actually paid.
-    // The item/GST/transport math is still shown for the breakdown,
-    // but the figure the customer is held to is order.totalAmount
-    // (what the payment gateway actually charged), with the computed
-    // sum used only as a fallback for very old orders that never
-    // stored totalAmount. This is the fix for the bill not matching
-    // the real payment.
+    // GRAND TOTAL — the amount actually paid (order.totalAmount),
+    // computed sum is only a fallback for very old orders.
     // ------------------------------------------------
     const computedGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + totalTransport;
     const finalGrandTotal = Number(order.totalAmount || order.totalPrice || computedGrandTotal);
@@ -568,6 +560,22 @@ const AdminBills = () => {
     const customerName = order.customerName || order.user?.name || "Customer";
     const customerAddress = order.shippingAddress?.address || order.user?.address || "N/A";
     const customerGstin = order.gstin || order.user?.gstin || "N/A";
+
+    // Customer unique ID (uniqueId / phone), order id as last fallback
+    const customerUniqueId =
+      order.user?.uniqueId ||
+      order.uniqueId ||
+      order.user?.phone ||
+      order.shippingAddress?.phone ||
+      order.phone ||
+      order._id ||
+      "N/A";
+
+    // Invoice-level HSN (first item that has one)
+    const invoiceHsn =
+      itemsList
+        .map((it) => (it.hsnCode || it.productId?.hsnCode || "").toString().trim())
+        .find(Boolean) || "-";
 
     // Payment QR code (UPI deep link) — amount pre-filled with the real paid total
     const upiString = `upi://pay?pa=${encodeURIComponent(
@@ -583,92 +591,151 @@ const AdminBills = () => {
     <!DOCTYPE html>
     <html>
     <head>
+      <meta charset="utf-8" />
       <title>Invoice ${invoiceNumber}</title>
       <style>
-        * { box-sizing: border-box; font-family: Arial, sans-serif; font-size: 11px; }
+        * { box-sizing: border-box; font-family: Arial, Helvetica, sans-serif; font-size: 11px; }
         @page { size: A4 landscape; margin: 8mm; }
-        body { padding: 10px; background: #fff; color: #000; }
-        .invoice-container { width: 100%; max-width: 1300px; margin: 0 auto; border: 2px solid #000; padding: 10px; }
-        .company-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 5px; }
-        .company-name { font-size: 20px; font-weight: bold; letter-spacing: 0.5px; }
+        body { margin: 0; padding: 10px; background: #fff; color: #000; }
+        .invoice-container { width: 100%; max-width: 1300px; margin: 0 auto; border: 1.5px solid #000; padding: 8px; }
+
+        /* ---------- HEADER (logo left, company centered) ---------- */
+        .company-header {
+          display: grid;
+          grid-template-columns: 90px 1fr 90px;
+          align-items: center;
+          border-bottom: 1.5px solid #000;
+          padding-bottom: 6px;
+          margin-bottom: 6px;
+        }
+        .logo-wrap { display: flex; align-items: center; justify-content: flex-start; }
+        .logo-wrap img { max-width: 80px; max-height: 70px; object-fit: contain; display: block; }
+        .company-center { text-align: center; }
+        .company-name { font-size: 22px; font-weight: bold; letter-spacing: 0.6px; }
         .company-sub { font-size: 11px; font-weight: bold; margin-top: 2px; }
-        .info-grid { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr; border: 1px solid #000; margin-bottom: 5px; }
-        .info-box { padding: 5px; border-right: 1px solid #000; }
+
+        /* ---------- INFO GRID ---------- */
+        .info-grid { display: grid; grid-template-columns: 1.15fr 1.15fr 1fr; border: 1px solid #000; margin-bottom: 6px; }
+        .info-box { padding: 5px 6px; border-right: 1px solid #000; }
         .info-box:last-child { border-right: none; }
         .info-title { font-weight: bold; text-decoration: underline; font-size: 10px; margin-bottom: 4px; display: block; text-transform: uppercase; }
-        .info-row { display: flex; margin-bottom: 2px; }
-        .info-label { width: 85px; font-weight: bold; }
-        table.invoice-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; table-layout: fixed; }
-        table.invoice-table th, table.invoice-table td { border: 1px solid #000; padding: 3px 2px; font-size: 9px; overflow: hidden; white-space: nowrap; }
-        table.invoice-table td:nth-child(2) { white-space: normal; word-break: break-word; }
+        .info-row { display: flex; margin-bottom: 2px; line-height: 1.35; }
+        .info-label { width: 78px; flex-shrink: 0; font-weight: bold; }
+        .info-value { flex: 1; word-break: break-word; }
+
+        /* ---------- ITEMS TABLE ---------- */
+        table.invoice-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; }
+        table.invoice-table th, table.invoice-table td {
+          border: 1px solid #000;
+          padding: 3px 3px;
+          font-size: 9.5px;
+          height: 17px;
+          vertical-align: middle;
+          overflow: hidden;
+          white-space: nowrap;
+        }
         table.invoice-table th { background: #f2f2f2; text-align: center; font-weight: bold; white-space: normal; }
-        .total-row td { font-weight: bold; background: #fafafa; }
-        .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
-        .summary-table td { border: 1px solid #000; padding: 4px; font-size: 11px; }
-        .footer-grid { display: grid; grid-template-columns: 1.4fr 0.9fr 1fr; border: 1px solid #000; margin-top: 5px; }
-        .footer-left { border-right: 1px solid #000; padding: 5px; }
-        .footer-qr { border-right: 1px solid #000; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
-        .footer-qr img { width: 110px; height: 110px; }
-        .footer-qr .qr-caption { font-weight: bold; margin-top: 4px; font-size: 10px; }
-        .footer-qr .qr-upi { font-size: 9px; color: #333; margin-top: 2px; word-break: break-all; }
-        .footer-right { padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
+        table.invoice-table td.l { text-align: left; white-space: normal; word-break: break-word; }
+        table.invoice-table td.c { text-align: center; }
+        table.invoice-table td.r { text-align: right; }
+        table.invoice-table td.b { font-weight: bold; }
+        table.invoice-table tr.empty-row td { height: 17px; }
+        table.invoice-table tr.total-row td { font-weight: bold; background: #fafafa; text-align: right; }
+
+        /* ---------- SUMMARY ---------- */
+        .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+        .summary-table td { border: 1px solid #000; padding: 4px 6px; font-size: 11px; font-weight: bold; }
+        .summary-table td.lbl { width: 22%; }
+        .summary-table td.val { color: #1e4fa3; }
+        .summary-table td.val.strong { color: #000; font-size: 12px; }
+        .summary-table td.val.words { color: #000; }
+
+        /* ---------- FOOTER ---------- */
+        .footer-grid { display: grid; grid-template-columns: 1.6fr 1fr; border: 1px solid #000; }
+        .footer-left { border-right: 1px solid #000; padding: 6px; display: flex; gap: 10px; }
+        .footer-left .terms { flex: 1; line-height: 1.5; }
+        .footer-qr { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; }
+        .footer-qr img { width: 105px; height: 105px; display: block; }
+        .footer-qr .qr-caption { font-weight: bold; margin-top: 4px; font-size: 9px; }
+        .footer-qr .qr-upi { font-size: 8px; color: #333; margin-top: 2px; word-break: break-all; }
+        .footer-qr .qr-bank { font-size: 8px; font-weight: bold; margin-top: 1px; }
+        .footer-right { padding: 6px; display: flex; flex-direction: column; justify-content: space-between; }
+
         @media print {
           body { padding: 0; }
-          .invoice-container { border: 2px solid #000; max-width: 100%; }
-          @page { size: A4 landscape; margin: 8mm; }
+          .invoice-container { max-width: 100%; }
+          * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         }
       </style>
     </head>
     <body>
       <div class="invoice-container">
+
+        <!-- HEADER -->
         <div class="company-header">
-          <div class="company-name">${companyDetails.name}</div>
-          <div class="company-sub">${companyDetails.address}</div>
-          <div class="company-sub">E-mail Address:- ${companyDetails.email}</div>
-          <div class="company-sub">Contact no. ${companyDetails.phone}</div>
+          <div class="logo-wrap">
+            <img src="${logoUrl}" alt="Logo" onerror="this.style.visibility='hidden'" />
+          </div>
+          <div class="company-center">
+            <div class="company-name">${companyDetails.name}</div>
+            <div class="company-sub">${companyDetails.address}</div>
+            <div class="company-sub">E-mail Address:- ${companyDetails.email}</div>
+            <div class="company-sub">Contact no. ${companyDetails.phone}</div>
+          </div>
+          <div></div>
         </div>
 
+        <!-- INFO -->
         <div class="info-grid">
           <div class="info-box">
-            <span class="info-title">INVOICE DETAILS</span>
-            <div class="info-row"><span class="info-label">GSTIN no.</span><span>: ${companyDetails.gstin}</span></div>
-            <div class="info-row"><span class="info-label">Name</span><span>: ${companyDetails.name}</span></div>
-            <div class="info-row"><span class="info-label">Address</span><span>: ${companyDetails.address}</span></div>
-            <div class="info-row"><span class="info-label">Invoice no.</span><span>: <strong>${invoiceNumber}</strong></span></div>
-            <div class="info-row"><span class="info-label">Invoice Date</span><span>: ${orderDate}</span></div>
-            <div class="info-row"><span class="info-label">Cases / Parcel</span><span>: ${casesText}</span></div>
+            <span class="info-title">Invoice Details</span>
+            <div class="info-row"><span class="info-label">GSTIN no.</span><span class="info-value">: ${companyDetails.gstin}</span></div>
+            <div class="info-row"><span class="info-label">Name</span><span class="info-value">: ${companyDetails.name}</span></div>
+            <div class="info-row"><span class="info-label">Address</span><span class="info-value">: ${companyDetails.address}</span></div>
+            <div class="info-row"><span class="info-label">Invoice no.</span><span class="info-value">: <strong>${invoiceNumber}</strong></span></div>
+            <div class="info-row"><span class="info-label">Invoice Date</span><span class="info-value">: ${orderDate}</span></div>
+            <div class="info-row"><span class="info-label">HSN Code</span><span class="info-value">: ${invoiceHsn}</span></div>
+            <div class="info-row"><span class="info-label">Cases no.</span><span class="info-value">: ${casesText}</span></div>
           </div>
+
           <div class="info-box">
-            <span class="info-title">DETAILS OF RECEIVER (BILLED TO)</span>
-            <div class="info-row"><span class="info-label">Name</span><span>: ${customerName}</span></div>
-            <div class="info-row"><span class="info-label">Address</span><span>: ${customerAddress}</span></div>
-            <div class="info-row"><span class="info-label">State</span><span>: ${customerState}</span></div>
-            <div class="info-row"><span class="info-label">GSTIN No.</span><span>: ${customerGstin}</span></div>
-            <div class="info-row"><span class="info-label">GST Type</span><span>: ${isIntraState ? "CGST + SGST" : "IGST"}</span></div>
+            <span class="info-title">Details of Receiver (Billed To)</span>
+            <div class="info-row"><span class="info-label">Name</span><span class="info-value">: ${customerName}</span></div>
+            <div class="info-row"><span class="info-label">Unique ID</span><span class="info-value">: ${customerUniqueId}</span></div>
+            <div class="info-row"><span class="info-label">Address</span><span class="info-value">: ${customerAddress}</span></div>
+            <div class="info-row"><span class="info-label">State</span><span class="info-value">: ${customerState}</span></div>
+            <div class="info-row"><span class="info-label">State Code</span><span class="info-value">: ${customerStateCode}</span></div>
+            <div class="info-row"><span class="info-label">GSTIN No.</span><span class="info-value">: ${customerGstin}</span></div>
+            <div class="info-row"><span class="info-label">GST Type</span><span class="info-value">: ${
+              isIntraState ? "CGST + SGST (Intra-state)" : "IGST (Inter-state)"
+            }</span></div>
           </div>
+
           <div class="info-box">
-            <span class="info-title">DETAILS OF CONSIGNEE (SHIPPED TO)</span>
-            <div class="info-row"><span class="info-label">Name</span><span>: ${customerName}</span></div>
-            <div class="info-row"><span class="info-label">Address</span><span>: ${customerAddress}</span></div>
-            <div class="info-row"><span class="info-label">State</span><span>: ${customerState}</span></div>
-            <div class="info-row"><span class="info-label">GSTIN no.</span><span>: ${customerGstin}</span></div>
+            <span class="info-title">Details of Consignee (Shipped To)</span>
+            <div class="info-row"><span class="info-label">Name</span><span class="info-value">: ${customerName}</span></div>
+            <div class="info-row"><span class="info-label">Address</span><span class="info-value">: ${customerAddress}</span></div>
+            <div class="info-row"><span class="info-label">State</span><span class="info-value">: ${customerState}</span></div>
+            <div class="info-row"><span class="info-label">State Code</span><span class="info-value">: ${customerStateCode}</span></div>
+            <div class="info-row"><span class="info-label">GSTIN no.</span><span class="info-value">: ${customerGstin}</span></div>
           </div>
         </div>
 
+        <!-- ITEMS -->
         <table class="invoice-table">
           <colgroup>
-            <col style="width:3%" />
-            <col style="width:15%" />
+            <col style="width:4%" />
+            <col style="width:17%" />
             <col style="width:6%" />
             <col style="width:4%" />
             <col style="width:5%" />
             <col style="width:6%" />
-            <col style="width:8%" />
-            <col style="width:5%" />
+            <col style="width:9%" />
+            <col style="width:4%" />
             <col style="width:7%" />
-            <col style="width:5%" />
+            <col style="width:4%" />
             <col style="width:7%" />
-            <col style="width:5%" />
+            <col style="width:4%" />
             <col style="width:7%" />
             <col style="width:7%" />
             <col style="width:9%" />
@@ -697,79 +764,84 @@ const AdminBills = () => {
           <tbody>
             ${itemsTableRows}
             <tr class="total-row">
-              <td colspan="6" style="text-align:right;">Total</td>
-              <td style="text-align:right;">${calculatedItemsTotal.toFixed(2)}</td>
+              <td colspan="6">Total</td>
+              <td>${calculatedItemsTotal.toFixed(2)}</td>
               <td></td>
-              <td style="text-align:right;">${isIntraState ? totalCgst.toFixed(2) : "-"}</td>
+              <td>${isIntraState ? totalCgst.toFixed(2) : ""}</td>
               <td></td>
-              <td style="text-align:right;">${isIntraState ? totalSgst.toFixed(2) : "-"}</td>
+              <td>${isIntraState ? totalSgst.toFixed(2) : ""}</td>
               <td></td>
-              <td style="text-align:right;">${!isIntraState ? totalIgst.toFixed(2) : "-"}</td>
-              <td style="text-align:right;">${totalTransport.toFixed(2)}</td>
-              <td style="text-align:right;">${finalGrandTotal.toFixed(2)}</td>
+              <td>${!isIntraState ? totalIgst.toFixed(2) : ""}</td>
+              <td>${totalTransport.toFixed(2)}</td>
+              <td>${finalGrandTotal.toFixed(2)}</td>
             </tr>
           </tbody>
         </table>
 
+        <!-- SUMMARY -->
         <table class="summary-table">
           <tr>
-            <td style="width:200px;font-weight:bold;">Total Taxable Value</td>
-            <td style="font-weight:bold;">${money(calculatedItemsTotal)}</td>
+            <td class="lbl">Total Taxable Value</td>
+            <td class="val">${money(calculatedItemsTotal)}</td>
           </tr>
           ${
             isIntraState
               ? `
           <tr>
-            <td style="font-weight:bold;">Total CGST</td>
-            <td style="font-weight:bold;">${money(totalCgst)}</td>
+            <td class="lbl">Total CGST</td>
+            <td class="val">${money(totalCgst)}</td>
           </tr>
           <tr>
-            <td style="font-weight:bold;">Total SGST</td>
-            <td style="font-weight:bold;">${money(totalSgst)}</td>
+            <td class="lbl">Total SGST</td>
+            <td class="val">${money(totalSgst)}</td>
           </tr>
           `
               : `
           <tr>
-            <td style="font-weight:bold;">Total IGST</td>
-            <td style="font-weight:bold;">${money(totalIgst)}</td>
+            <td class="lbl">Total IGST</td>
+            <td class="val">${money(totalIgst)}</td>
           </tr>
           `
           }
           <tr>
-            <td style="font-weight:bold;">Total Transportation Charge</td>
-            <td style="font-weight:bold;">${money(totalTransport)}</td>
+            <td class="lbl">Total Transportation Charge</td>
+            <td class="val">${money(totalTransport)}</td>
           </tr>
           <tr>
-            <td style="font-weight:bold;">Total Invoice Value (in figure)</td>
-            <td style="font-weight:bold;font-size:12px;">${money(finalGrandTotal)}</td>
+            <td class="lbl">Total Invoice Value (in figure)</td>
+            <td class="val strong">${money(finalGrandTotal)}</td>
           </tr>
           <tr>
-            <td style="font-weight:bold;">Total Invoice Value (in words)</td>
-            <td style="font-weight:bold;font-size:11px;">${amountInWords}</td>
+            <td class="lbl">Total Invoice Value (in words)</td>
+            <td class="val words">${amountInWords}</td>
           </tr>
         </table>
 
+        <!-- FOOTER -->
         <div class="footer-grid">
           <div class="footer-left">
-            <strong>TERMS & CONDITIONS AS BELOW:-</strong><br/>
-            1. Goods once sold will not be taken back.<br/>
-            2. 18% per month will be charged on the bill if not made within 30 days.<br/>
-            3. Subjected to 'RAJASTHAN' jurisdiction only.<br/><br/>
-            <strong>BANK DETAILS :</strong><br/>
-            NAME: ${companyDetails.name}<br/>
-            A/C NO.: ${companyDetails.accountNo}<br/>
-            IFSC CODE : ${companyDetails.ifscCode}<br/>
-            BANK: ${companyDetails.bankName}<br/>
-            ADDRESS: ${companyDetails.bankAddress}
-          </div>
-          <div class="footer-qr">
-            <img src="${qrCodeImgUrl}" alt="Scan to pay" />
-            <div class="qr-caption">SCAN TO PAY</div>
-            <div class="qr-upi">UPI ID: ${companyDetails.upiId}</div>
+            <div class="terms">
+              <strong>TERMS &amp; CONDITIONS AS BELOW:-</strong><br/>
+              1. Goods once sold will not be taken back.<br/>
+              2. 18% per month will be charged on the bill if not made within 30 days.<br/>
+              3. Subjected to 'RAJASTHAN' jurisdiction only.<br/><br/>
+              <strong>BANK DETAILS :</strong><br/>
+              NAME: ${companyDetails.name}<br/>
+              A/C NO.: ${companyDetails.accountNo}<br/>
+              IFSC CODE : ${companyDetails.ifscCode}<br/>
+              BANK: ${companyDetails.bankName}<br/>
+              ADDRESS: ${companyDetails.bankAddress}
+            </div>
+            <div class="footer-qr">
+              <img src="${qrCodeImgUrl}" alt="Scan to pay" />
+              <div class="qr-caption">SCAN TO PAY</div>
+              <div class="qr-upi">UPI ID: ${companyDetails.upiId}</div>
+              <div class="qr-bank">${companyDetails.bankName}</div>
+            </div>
           </div>
           <div class="footer-right">
             <div><strong>For: ${companyDetails.name}</strong></div>
-            <div style="margin-top:40px;">
+            <div style="margin-top:40px; line-height:1.6;">
               Signature : ________________________<br/>
               Name : ${companyDetails.proprietor}<br/>
               Status : PROPRIETOR<br/>
