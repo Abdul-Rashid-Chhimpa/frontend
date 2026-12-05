@@ -8,6 +8,7 @@ import {
   Search,
   ImagePlus,
   Save,
+  Trash2,
   X,
   CheckCircle2,
 } from "lucide-react";
@@ -15,10 +16,6 @@ import { useNavigate } from "react-router-dom";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
 
-// If the backend returns the bilty photo as a relative path (e.g.
-// "/uploads/bilty-123.jpg", same pattern as your banner images),
-// this turns it into a full URL. If it already returns a full
-// http(s) URL (e.g. Cloudinary), it's used as-is.
 const resolveImageUrl = (path) => {
   if (!path) return "";
   if (/^https?:\/\//i.test(path)) return path;
@@ -32,10 +29,19 @@ const AdminBiltyUpload = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
 
-  // Per-order draft while the admin is filling the form
-  // { [orderId]: { transportName, biltyNumber, date, imageFile, previewUrl } }
+  // { [orderId]: { transportName, biltyNumber, date, imageFile, previewUrl, removeImage } }
   const [drafts, setDrafts] = useState({});
   const [savingId, setSavingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+
+  const buildDraftFromOrder = (order) => ({
+    transportName: order.bilty?.transportName || "",
+    biltyNumber: order.bilty?.biltyNumber || "",
+    date: order.bilty?.date ? String(order.bilty.date).slice(0, 10) : "",
+    imageFile: null,
+    previewUrl: resolveImageUrl(order.bilty?.image || ""),
+    removeImage: false,
+  });
 
   // ====================================================
   // FETCH ORDERS
@@ -46,7 +52,7 @@ const AdminBiltyUpload = () => {
       const token = localStorage.getItem("token");
 
       const { data } = await axios.get(`${API_BASE}/api/orders/all`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
 
       let rawOrders = [];
@@ -55,21 +61,11 @@ const AdminBiltyUpload = () => {
 
       setOrders(rawOrders);
 
-      // Seed drafts from whatever bilty info is already saved,
-      // without clobbering anything the admin is currently typing.
       setDrafts((prev) => {
         const next = { ...prev };
         rawOrders.forEach((order) => {
           if (!next[order._id]) {
-            next[order._id] = {
-              transportName: order.bilty?.transportName || "",
-              biltyNumber: order.bilty?.biltyNumber || "",
-              date: order.bilty?.date
-                ? String(order.bilty.date).slice(0, 10)
-                : "",
-              imageFile: null,
-              previewUrl: resolveImageUrl(order.bilty?.image || ""),
-            };
+            next[order._id] = buildDraftFromOrder(order);
           }
         });
         return next;
@@ -105,18 +101,32 @@ const AdminBiltyUpload = () => {
     }
 
     const previewUrl = URL.createObjectURL(file);
-    updateDraft(orderId, { imageFile: file, previewUrl });
-  };
-
-  const clearImage = (order) => {
-    updateDraft(order._id, {
-      imageFile: null,
-      previewUrl: resolveImageUrl(order.bilty?.image || ""),
+    updateDraft(orderId, {
+      imageFile: file,
+      previewUrl,
+      removeImage: false,
     });
   };
 
+  const handleRemoveImage = (order) => {
+    const draft = drafts[order._id] || {};
+    if (draft.imageFile) {
+      updateDraft(order._id, {
+        imageFile: null,
+        previewUrl: resolveImageUrl(order.bilty?.image || ""),
+        removeImage: false,
+      });
+    } else {
+      updateDraft(order._id, {
+        imageFile: null,
+        previewUrl: "",
+        removeImage: true,
+      });
+    }
+  };
+
   // ====================================================
-  // SAVE BILTY
+  // SAVE / UPDATE BILTY
   // ====================================================
   const handleSaveBilty = async (order) => {
     const draft = drafts[order._id] || {};
@@ -133,7 +143,12 @@ const AdminBiltyUpload = () => {
       const formData = new FormData();
       formData.append("transportName", draft.transportName.trim());
       formData.append("biltyNumber", draft.biltyNumber.trim());
-      formData.append("date", draft.date || new Date().toISOString().slice(0, 10));
+      formData.append(
+        "date",
+        draft.date || new Date().toISOString().slice(0, 10)
+      );
+      formData.append("removeImage", String(Boolean(draft.removeImage)));
+
       if (draft.imageFile) {
         formData.append("biltyImage", draft.imageFile);
       }
@@ -142,44 +157,103 @@ const AdminBiltyUpload = () => {
         `${API_BASE}/api/orders/bilty/${order._id}`,
         formData,
         {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            // Let the browser set the multipart boundary itself —
-            // do NOT set "Content-Type": "multipart/form-data" manually.
-          },
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
         }
       );
 
       if (data.success) {
-        const savedBilty = data.order?.bilty || data.bilty || {
-          transportName: draft.transportName.trim(),
-          biltyNumber: draft.biltyNumber.trim(),
-          date: draft.date,
-          image: draft.imageFile ? draft.previewUrl : order.bilty?.image,
-        };
+        const savedBilty = data.order?.bilty ||
+          data.bilty || {
+            transportName: draft.transportName.trim(),
+            biltyNumber: draft.biltyNumber.trim(),
+            date: draft.date,
+            image: draft.removeImage ? "" : order.bilty?.image || "",
+          };
+
+        const updatedOrder = { ...order, bilty: savedBilty };
 
         setOrders((prev) =>
-          prev.map((o) =>
-            o._id === order._id ? { ...o, bilty: savedBilty } : o
-          )
+          prev.map((o) => (o._id === order._id ? updatedOrder : o))
         );
 
-        updateDraft(order._id, {
-          imageFile: null,
-          previewUrl: resolveImageUrl(savedBilty.image || draft.previewUrl),
-        });
+        setDrafts((prev) => ({
+          ...prev,
+          [order._id]: buildDraftFromOrder(updatedOrder),
+        }));
 
-        toast.success("Bilty details saved — the customer can see it now");
+        toast.success(
+          order.bilty?.biltyNumber
+            ? "Bilty details updated successfully"
+            : "Bilty details saved successfully"
+        );
       } else {
         toast.error(data.message || "Failed to save bilty details");
       }
     } catch (error) {
       console.error("Save bilty error:", error);
       toast.error(
-        error.response?.data?.message || "Server Error: Unable to save bilty details"
+        error.response?.data?.message ||
+          "Server Error: Unable to save bilty details"
       );
     } finally {
       setSavingId(null);
+    }
+  };
+
+  // ====================================================
+  // DELETE BILTY
+  // ====================================================
+  const handleDeleteBilty = async (order) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this bilty record?"
+    );
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(order._id);
+      const token = localStorage.getItem("token");
+
+      const { data } = await axios.delete(
+        `${API_BASE}/api/orders/bilty/${order._id}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        }
+      );
+
+      if (data.success) {
+        const clearedOrder = {
+          ...order,
+          bilty: { transportName: "", biltyNumber: "", date: "", image: "" },
+        };
+
+        setOrders((prev) =>
+          prev.map((o) => (o._id === order._id ? clearedOrder : o))
+        );
+
+        setDrafts((prev) => ({
+          ...prev,
+          [order._id]: {
+            transportName: "",
+            biltyNumber: "",
+            date: "",
+            imageFile: null,
+            previewUrl: "",
+            removeImage: false,
+          },
+        }));
+
+        toast.success("Bilty details deleted");
+      } else {
+        toast.error(data.message || "Failed to delete bilty details");
+      }
+    } catch (error) {
+      console.error("Delete bilty error:", error);
+      toast.error(
+        error.response?.data?.message ||
+          "Server Error: Unable to delete bilty details"
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -193,14 +267,12 @@ const AdminBiltyUpload = () => {
       return (
         order._id.toLowerCase().includes(term) ||
         name.toLowerCase().includes(term) ||
-        (order.invoiceNo || "").toLowerCase().includes(term)
+        (order.invoiceNo || "").toLowerCase().includes(term) ||
+        (order.bilty?.biltyNumber || "").toLowerCase().includes(term)
       );
     });
   }, [orders, searchTerm]);
 
-  // ====================================================
-  // UI
-  // ====================================================
   return (
     <div className="min-h-screen bg-slate-50 p-4 sm:p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
@@ -230,7 +302,7 @@ const AdminBiltyUpload = () => {
           <Search size={20} className="text-gray-400 flex-shrink-0" />
           <input
             type="text"
-            placeholder="Search by Order ID, Invoice No or Customer Name..."
+            placeholder="Search by Order ID, Invoice No, Bilty No or Customer Name..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full outline-none text-sm text-gray-700"
@@ -255,6 +327,7 @@ const AdminBiltyUpload = () => {
                 ? new Date(order.createdAt).toLocaleDateString("en-IN")
                 : "N/A";
               const saving = savingId === order._id;
+              const deleting = deletingId === order._id;
               const hasSavedBilty = Boolean(order.bilty?.biltyNumber);
 
               return (
@@ -295,7 +368,9 @@ const AdminBiltyUpload = () => {
                         placeholder="e.g. Shree Transport Co."
                         value={draft.transportName || ""}
                         onChange={(e) =>
-                          updateDraft(order._id, { transportName: e.target.value })
+                          updateDraft(order._id, {
+                            transportName: e.target.value,
+                          })
                         }
                         className="border border-gray-200 focus:border-indigo-400 rounded-lg px-3 py-2 text-sm outline-none"
                       />
@@ -310,7 +385,9 @@ const AdminBiltyUpload = () => {
                         placeholder="e.g. BLT-10234"
                         value={draft.biltyNumber || ""}
                         onChange={(e) =>
-                          updateDraft(order._id, { biltyNumber: e.target.value })
+                          updateDraft(order._id, {
+                            biltyNumber: e.target.value,
+                          })
                         }
                         className="border border-gray-200 focus:border-indigo-400 rounded-lg px-3 py-2 text-sm outline-none"
                       />
@@ -336,7 +413,11 @@ const AdminBiltyUpload = () => {
                       </label>
                       <label className="flex items-center justify-center gap-2 border border-dashed border-gray-300 hover:border-indigo-400 rounded-lg px-3 py-2 text-xs text-gray-500 cursor-pointer transition">
                         <ImagePlus size={14} />
-                        {draft.imageFile ? draft.imageFile.name : "Choose image"}
+                        {draft.imageFile
+                          ? draft.imageFile.name
+                          : draft.previewUrl
+                          ? "Change image"
+                          : "Choose image"}
                         <input
                           type="file"
                           accept="image/*"
@@ -357,28 +438,46 @@ const AdminBiltyUpload = () => {
                         alt="Bilty preview"
                         className="h-32 rounded-lg border border-gray-200 object-contain bg-gray-50"
                       />
-                      {draft.imageFile && (
-                        <button
-                          type="button"
-                          onClick={() => clearImage(order)}
-                          className="absolute -top-2 -right-2 bg-white border border-gray-200 rounded-full p-1 shadow-sm text-gray-500 hover:text-red-500"
-                          title="Remove selected image"
-                        >
-                          <X size={12} />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(order)}
+                        className="absolute -top-2 -right-2 bg-white border border-gray-200 rounded-full p-1 shadow-sm text-gray-500 hover:text-red-500"
+                        title="Remove image"
+                      >
+                        <X size={12} />
+                      </button>
                     </div>
                   )}
 
-                  {/* Save */}
-                  <button
-                    onClick={() => handleSaveBilty(order)}
-                    disabled={saving}
-                    className="flex items-center justify-center gap-2 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-semibold text-sm rounded-xl transition"
-                  >
-                    <Save size={15} />
-                    {saving ? "Saving..." : "Save Bilty Details"}
-                  </button>
+                  {/* Actions: Update/Save + Delete */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSaveBilty(order)}
+                      disabled={saving || deleting}
+                      className="flex-1 flex items-center justify-center gap-2 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white font-semibold text-sm rounded-xl transition"
+                    >
+                      <Save size={15} />
+                      {saving
+                        ? "Saving..."
+                        : hasSavedBilty
+                        ? "Update Bilty Details"
+                        : "Save Bilty Details"}
+                    </button>
+
+                    {hasSavedBilty && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBilty(order)}
+                        disabled={saving || deleting}
+                        className="flex items-center justify-center gap-1.5 px-4 py-2 bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-600 border border-red-200 font-semibold text-sm rounded-xl transition"
+                        title="Delete bilty details"
+                      >
+                        <Trash2 size={15} />
+                        {deleting ? "Deleting..." : "Delete"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
