@@ -1,4 +1,3 @@
-
 // ======================================================
 // IMPORTS
 // ======================================================
@@ -43,7 +42,6 @@ const getImageUrl = (img) => {
   if (img.startsWith("uploads/")) return `${API_BASE}/${img}`;
   return img;
 };
-
 
 // Product ki SAARI images (duplicate hata kar). Ek bhi nahi ho to fallback.
 const getProductImages = (product) => {
@@ -348,22 +346,27 @@ const Card = () => {
   const [placeholderIndex, setPlaceholderIndex] = useState(0);
   const [isSliding, setIsSliding] = useState(false);
 
-  // --- FETCH PRODUCTS ---
-  const fetchProducts = async () => {
+  // --- FETCH PRODUCTS (fast no-cache + live sync) ---
+  const fetchProducts = async ({ silent = false } = {}) => {
     try {
-      setLoading(true);
-      setFetchError("");
+      if (!silent) {
+        setLoading(true);
+        setFetchError("");
+      }
 
       const storedUser = JSON.parse(localStorage.getItem("user") || "null");
       const userId = localStorage.getItem("userId") || storedUser?._id || "";
 
       const { data } = await axios.get(`${API_BASE}/api/products`, {
-        timeout: 60000,
+        timeout: 20000,
         headers: {
           "x-user-id": userId,
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          Pragma: "no-cache",
         },
         params: {
           userId: userId,
+          _t: Date.now(),
         },
       });
 
@@ -373,23 +376,49 @@ const Card = () => {
 
       const list = Array.isArray(data) ? data : data?.products || data?.data || [];
       setProducts(Array.isArray(list) ? list : []);
+      setFetchError("");
     } catch (error) {
       console.error("Failed to fetch products:", error);
-      const status = error.response?.status;
-      setFetchError(
-        status
-          ? `Server error (Status ${status}): ${error.response?.data?.message || "koi message nahi"}`
-          : `Server se connect nahi ho paya (${error.message}). Ye CORS ya internet ki wajah se ho sakta hai.`
-      );
-      setProducts([]);
+      if (!silent) {
+        const status = error.response?.status;
+        setFetchError(
+          status
+            ? `Server error (Status ${status}): ${error.response?.data?.message || "koi message nahi"}`
+            : `Server se connect nahi ho paya (${error.message}). Ye CORS ya internet ki wajah se ho sakta hai.`
+        );
+        setProducts([]);
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchProducts();
-    return () => clearTimeout(addedTimer.current);
+    fetchProducts({ silent: false });
+
+    const handleFocus = () => fetchProducts({ silent: true });
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        fetchProducts({ silent: true });
+      }
+    };
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchProducts({ silent: true });
+      }
+    }, 30000);
+
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      clearTimeout(addedTimer.current);
+      clearInterval(pollTimer);
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -578,8 +607,6 @@ const Card = () => {
   }, [selectedCategory, maxPrice, showOnlyOffers, showOnlyNew, inStockOnly, minRating, search, sortBy]);
 
   // ========== INFINITE SCROLL (load more button hata diya) ==========
-  // Jaise hi user scroll karte karte neeche sentinel element tak pahunchta hai,
-  // agla batch (PAGE_SIZE) automatically visibleProducts mein add ho jaata hai.
   useEffect(() => {
     const root = scrollRef.current;
     const sentinel = sentinelRef.current;
@@ -824,7 +851,6 @@ const Card = () => {
   const renderFilterPanel = (prefix) => {
     const switchId = `${uid}-${prefix}-stock`;
     return (
-      // px-1.5: checkbox / focus ring ab left se cut nahi hoga
       <div className="flex flex-col divide-y divide-[#E6E8EB] px-1.5">
         {/* Category */}
         {categories.length > 0 && (
@@ -1146,8 +1172,10 @@ const Card = () => {
     const rating = getRating(product);
     const productImages = getProductImages(product);
 
+    const totalStock = Math.max(0, Number(product.stock) || 0);
     const inCartQty = getCartQty(product._id);
-    const limitReached = inStock && inCartQty >= Number(product.stock);
+    const remainingStock = Math.max(0, totalStock - inCartQty);
+    const limitReached = totalStock > 0 && remainingStock <= 0;
     const justAdded = addedId === product._id;
 
     const hasVarieties =
@@ -1240,8 +1268,14 @@ const Card = () => {
         rating={rating}
         reviewCount={Number(product.reviewCount || product.numReviews || 0)}
         meta={metaLine}
-        stockLabel={inStock ? `${product.stock} left` : "Out"}
-        inStock={inStock}
+        stockLabel={
+          !inStock
+            ? "Out of stock"
+            : remainingStock <= 0
+            ? "Out of stock"
+            : `${remainingStock} left`
+        }
+        inStock={totalStock > 0}
         isNew={Boolean(product.isNewProduct)}
         isFavorite={Boolean(favorites[product._id])}
         features={overlayFeatures}
@@ -1273,7 +1307,6 @@ const Card = () => {
           "radial-gradient(60% 40% at 0% 0%, rgba(240,164,32,0.10) 0%, rgba(240,164,32,0) 70%), radial-gradient(50% 40% at 100% 100%, rgba(43,74,94,0.10) 0%, rgba(43,74,94,0) 70%)",
       }}
     >
-      {/* FULL WIDTH: max-w-7xl hata diya */}
       <div className="w-full px-3 sm:px-4 lg:px-6 2xl:px-8 py-4 sm:py-6 flex flex-col gap-5">
         {/* Header */}
         <div className="flex max-w-xl flex-col gap-2">
@@ -1543,7 +1576,7 @@ const Card = () => {
                     </p>
                     <button
                       type="button"
-                      onClick={fetchProducts}
+                      onClick={() => fetchProducts({ silent: false })}
                       className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
                       style={{ background: STEEL }}
                     >
@@ -1564,7 +1597,7 @@ const Card = () => {
                     </p>
                     <button
                       type="button"
-                      onClick={fetchProducts}
+                      onClick={() => fetchProducts({ silent: false })}
                       className="mt-6 px-6 py-2.5 rounded-xl text-white font-semibold text-sm active:scale-95 transition"
                       style={{ background: STEEL }}
                     >
@@ -1598,7 +1631,6 @@ const Card = () => {
                       key={resultKey}
                       ref={gridRef}
                       data-slot="product-grid"
-                      // Full-width auto-fill: screen jitni chaudi, utne columns — side mein khaali jagah nahi bachegi
                       className="grid gap-2.5 sm:gap-3"
                       style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${GRID_MIN_CARD_WIDTH}px, 1fr))` }}
                     >
@@ -1658,7 +1690,7 @@ const Card = () => {
         </div>
       </div>
 
-      {/* MOBILE FILTER BOTTOM SHEET (portal: Home ke transform wrappers fixed position ko todte hain) */}
+      {/* MOBILE FILTER BOTTOM SHEET */}
       {showMobileFilter &&
         createPortal(
           <div className="fixed inset-0 z-[200] lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
@@ -1740,8 +1772,6 @@ const Card = () => {
         .title-bar { width: 56px; animation: title-bar-grow 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
 
         /* ---------- Product card ---------- */
-        /* NOTE: hover lift/scale ab framer-motion (ProductRevealCard) karta hai,
-           isliye yahan transform hover hata diya (dono milke jhatka dete). */
         @keyframes card-in {
           from { opacity: 0; transform: translateY(20px) scale(0.97); filter: blur(4px); }
           to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
