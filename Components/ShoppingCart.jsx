@@ -36,6 +36,10 @@ const AMBER_DARK = "#C97F0F";
 const STEEL = "#2B4A5E";
 const STEEL_TINT = "#EAF0F3";
 
+// Simple email format check (the confirmation + bill email goes to this address)
+const isValidEmail = (value) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || "").trim());
+
 const ShoppingCart = () => {
   const navigate = useNavigate();
   const { cart, clearCart, increaseQty, decreaseQty, removeFromCart } =
@@ -245,6 +249,8 @@ const ShoppingCart = () => {
   const continueShopping = () => navigate("/");
 
   // Profile fields required before checkout
+  // (a valid email is required too, because the order confirmation
+  //  and the bill are emailed to the customer after payment)
   const isProfileComplete = (user) => {
     const phone = user?.phone || user?.mobile || user?.contactNumber;
     const address =
@@ -261,15 +267,19 @@ const ShoppingCart = () => {
       user?.shippingAddress?.pincode ||
       user?.shippingAddress?.postalCode;
 
-    return [user?.name, phone, address, city, state, pincode].every(
-      (value) => String(value ?? "").trim().length > 0
+    return (
+      [user?.name, phone, address, city, state, pincode].every(
+        (value) => String(value ?? "").trim().length > 0
+      ) && isValidEmail(user?.email)
     );
   };
 
   // ======================================================
   // CHECKOUT HANDLER
-  // Ab DB mein order PAYMENT SUCCESS ke baad hi banega (backend banayega).
-  // Yahan sirf order ka data payment session ke saath bheja jata hai.
+  // The order is created in the DB only AFTER payment success (by the backend).
+  // Here we only send the order data along with the payment session.
+  // After the payment is verified, the backend sends the order
+  // confirmation email + bill to the customer and the bill to admin.
   // ======================================================
   const checkoutHandler = async () => {
     if (loading) return;
@@ -291,6 +301,15 @@ const ShoppingCart = () => {
 
       if (cart.length === 0) {
         toast.error("Your cart is empty");
+        return;
+      }
+
+      if (!isValidEmail(user.email)) {
+        localStorage.setItem("checkoutAfterProfile", "true");
+        toast.error(
+          "Please add a valid email in your profile – your order details and bill will be sent there"
+        );
+        navigate("/profile");
         return;
       }
 
@@ -326,19 +345,27 @@ const ShoppingCart = () => {
 
       setLoading(true);
 
-      const customerEmail = user.email || "customer@pedwal.in";
+      const customerEmail = String(user.email).trim();
       const customerPhone = user.phone || user.mobile || user.contactNumber;
+
+      const customerAddress =
+        user.address ||
+        user.shippingAddress?.address ||
+        user.shippingAddress?.street ||
+        user.addressLine1;
+
+      const customerState = user.state || user.shippingAddress?.state;
+
+      const customerStateCode =
+        user.stateCode || user.shippingAddress?.stateCode || "";
 
       const shippingAddress = {
         name: user.name,
         phone: customerPhone,
-        address:
-          user.address ||
-          user.shippingAddress?.address ||
-          user.shippingAddress?.street ||
-          user.addressLine1,
+        address: customerAddress,
         city: user.city || user.shippingAddress?.city,
-        state: user.state || user.shippingAddress?.state,
+        state: customerState,
+        stateCode: customerStateCode,
         pincode:
           user.pincode ||
           user.pinCode ||
@@ -348,16 +375,21 @@ const ShoppingCart = () => {
       };
 
       // ---------- ORDER PAYLOAD ----------
-      // Ye data DB mein abhi save NAHI hota.
-      // Backend ise PendingPayment mein rakhta hai aur payment success hone
-      // par hi real Order banata hai.
-      // NOTE: status value apne Order schema ke enum se match kar lena
-      // (jo status MyOrders mein dikhta hai, jaise "Confirmed")
+      // This data is NOT saved in the DB yet.
+      // The backend keeps it as a PendingPayment and creates the real Order
+      // (and sends the emails + bill) only when the payment succeeds.
+      // NOTE: keep the status value in line with your Order schema enum.
       const orderPayload = {
         userId: user._id,
         customerName: user.name,
         customerEmail,
         customerPhone,
+        // Extra customer details used on the bill (invoice)
+        customerGstin: user.gstin || "",
+        customerUniqueId: user.uniqueId || customerPhone || "",
+        customerAddress,
+        customerState,
+        customerStateCode,
         shippingAddress,
         status: "Confirmed",
         items: cart.map((item) => {
@@ -373,6 +405,7 @@ const ShoppingCart = () => {
             title: item.name || item.title || "Product",
             brand: item.brand || "N/A",
             image: getImage(item),
+            unit: item.unit || "PCS",
             price: Number(item.price || 0),
             quantity: Number(item.quantity || 1),
             gstRate,
@@ -390,7 +423,7 @@ const ShoppingCart = () => {
         totalAmount: Number(grandTotal),
       };
 
-      // Sirf payment session banao (DB order nahi)
+      // Only create the payment session (no DB order yet)
       const { data: paymentSessionRes } = await axios.post(
         "https://backend-3-axez.onrender.com/api/payments/create-session",
         {
@@ -404,8 +437,9 @@ const ShoppingCart = () => {
       );
 
       if (paymentSessionRes?.success && paymentSessionRes?.payment_session_id) {
-        // Cart yahan clear NAHI karna, success popup bhi nahi.
-        // Cart order-status page par payment SUCCESS verify hone ke baad clear karo.
+        // Do NOT clear the cart here and do not show the success popup.
+        // The cart is cleared on the order-status page after the payment
+        // is verified as SUCCESS.
         await cashfree.checkout({
           paymentSessionId: paymentSessionRes.payment_session_id,
           redirectTarget: "_self",
@@ -418,7 +452,7 @@ const ShoppingCart = () => {
     } catch (err) {
       console.error("Checkout error:", err);
 
-      // 24 ghante ka payment block (3 baar payment fail hone par)
+      // 24 hour payment block (after 3 failed payments)
       if (err.response?.status === 429 && err.response?.data?.blocked) {
         const until = err.response.data.blockedUntil
           ? new Date(err.response.data.blockedUntil).toLocaleString("en-IN", {
@@ -929,7 +963,7 @@ const ShoppingCart = () => {
                         className="text-[11px] mt-1"
                         style={{ color: "#92560A", opacity: 0.85 }}
                       >
-                        Applies to {transportItemsCount} 
+                        Applies to {transportItemsCount} item
                         {transportItemsCount !== 1 ? "s" : ""}
                       </p>
                     </div>
@@ -956,6 +990,13 @@ const ShoppingCart = () => {
                 >
                   {loading ? "Processing..." : "Pay via Cashfree"}
                 </button>
+                <p
+                  className="text-[11px] text-center mt-2"
+                  style={{ color: MUTED }}
+                >
+                  After a successful payment, your order details and bill will
+                  be emailed to you.
+                </p>
                 <button
                   type="button"
                   onClick={clearCart}
