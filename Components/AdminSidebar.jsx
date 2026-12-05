@@ -39,6 +39,7 @@ import {
   Mail,
   ChevronDown,
   CreditCard,
+  Truck,
 } from "lucide-react";
 
 /* ==========================================================================
@@ -65,6 +66,7 @@ const CARD_THEMES = [
   { tones: ["#a9c0ee", "#7c9be0", "#5a79c9", "#435fa8"], glow: "#7c9be0" }, // Inventory
   { tones: ["#cdb7ea", "#a98ad6", "#8664bd", "#6c4da0"], glow: "#a98ad6" }, // Update Products
   { tones: ["#a9dcc4", "#6fc2a0", "#3f9f7b", "#2d7f61"], glow: "#6fc2a0" }, // Orders
+  { tones: ["#9fd8e6", "#66bacf", "#3f96ad", "#2c7487"], glow: "#66bacf" }, // Transport Bilty
   { tones: ["#c5e3a5", "#9ccf72", "#75b64a", "#5c9a36"], glow: "#9ccf72" }, // Payments
   { tones: ["#f2b6cf", "#e788b0", "#d15f90", "#b34876"], glow: "#e788b0" }, // Bills
   { tones: ["#9edbd8", "#61bfbc", "#3a9e9d", "#2b7f80"], glow: "#61bfbc" }, // Users
@@ -834,6 +836,14 @@ const AdminDashboard = () => {
         icon: <ShoppingBag size={19} />,
         badge: "Sales",
         accent: "text-emerald-400 border-emerald-500/25 bg-emerald-500/10",
+      },
+      {
+        title: "Transport Bilty",
+        subtitle: "Upload & manage bilty slips",
+        path: "/admin/adminbilty",
+        icon: <Truck size={19} />,
+        badge: "Bilty",
+        accent: "text-cyan-400 border-cyan-500/25 bg-cyan-500/10",
       },
       {
         title: "Payments",
