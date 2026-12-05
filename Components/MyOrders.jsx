@@ -2997,6 +2997,70 @@ const MyOrders = () => {
                         </div>
                       )}
 
+                      {/* TRANSPORT / BILTY — only shown once the admin has
+                          uploaded it for this specific order; since this
+                          page only ever loads the logged-in user's own
+                          orders, it's automatically private to that user. */}
+                      {order.bilty?.biltyNumber && (
+                        <div
+                          className="flex flex-col sm:flex-row gap-4 rounded-lg p-3"
+                          style={{
+                            background: STEEL_TINT,
+                            border: `1px solid ${BORDER}`,
+                          }}
+                        >
+                          {order.bilty.image && (
+                            <img
+                              src={order.bilty.image}
+                              alt="Transport bilty"
+                              className="w-full sm:w-32 h-24 rounded-lg object-contain bg-white border cursor-pointer flex-shrink-0"
+                              style={{ borderColor: BORDER }}
+                              onClick={() =>
+                                window.open(order.bilty.image, "_blank")
+                              }
+                            />
+                          )}
+
+                          <div className="flex flex-col gap-1 text-xs">
+                            <p
+                              className="flex items-center gap-1.5 font-semibold"
+                              style={{ color: STEEL }}
+                            >
+                              <Truck size={13} />
+                              Transport / Bilty Details
+                            </p>
+
+                            {order.bilty.transportName && (
+                              <p style={{ color: MUTED }}>
+                                <span style={{ color: INK, fontWeight: 600 }}>
+                                  Transport:
+                                </span>{" "}
+                                {order.bilty.transportName}
+                              </p>
+                            )}
+
+                            <p style={{ color: MUTED }}>
+                              <span style={{ color: INK, fontWeight: 600 }}>
+                                Bilty No.:
+                              </span>{" "}
+                              {order.bilty.biltyNumber}
+                            </p>
+
+                            {order.bilty.date && (
+                              <p style={{ color: MUTED }}>
+                                <span style={{ color: INK, fontWeight: 600 }}>
+                                  Date:
+                                </span>{" "}
+                                {new Date(order.bilty.date).toLocaleDateString(
+                                  "en-IN",
+                                  { day: "numeric", month: "short", year: "numeric" }
+                                )}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {/* ACTIONS */}
 
                       <div className="flex items-center gap-2 flex-wrap">
