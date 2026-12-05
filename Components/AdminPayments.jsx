@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import toast from "react-hot-toast";
 import {
@@ -19,6 +19,10 @@ import {
 // ======================================================
 
 const API_BASE = "https://backend-3-axez.onrender.com";
+
+// Dedicated axios instance: global axios interceptors (like auto-logout on 401)
+// do not apply to it, so this page never logs you out by itself.
+const api = axios.create({ baseURL: API_BASE });
 
 const INK = "#15181C";
 const MUTED = "#6B7280";
@@ -161,6 +165,8 @@ const StatCard = ({ title, count, amount, icon, tint, color, active, onClick }) 
 // ======================================================
 
 const AdminPayments = () => {
+  const navigate = useNavigate();
+
   const [tab, setTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -177,7 +183,8 @@ const AdminPayments = () => {
   const [blocks, setBlocks] = useState([]);
 
   const [loading, setLoading] = useState(true);
-  const [accessError, setAccessError] = useState(false);
+  // null = fine, otherwise { status, message, reason }
+  const [accessError, setAccessError] = useState(null);
   const [busyKey, setBusyKey] = useState(null);
 
   const activeBlocksCount = blocks.filter((b) => b.isBlocked).length;
@@ -200,7 +207,7 @@ const AdminPayments = () => {
         if (!silent) setLoading(true);
 
         const [listRes, blocksRes] = await Promise.all([
-          axios.get(`${API_BASE}/api/payments/admin/list`, {
+          api.get("/api/payments/admin/list", {
             headers: authHeaders(),
             params: {
               status: tab === "BLOCKED" ? "ALL" : tab,
@@ -209,7 +216,7 @@ const AdminPayments = () => {
               limit: 15,
             },
           }),
-          axios.get(`${API_BASE}/api/payments/admin/blocks`, {
+          api.get("/api/payments/admin/blocks", {
             headers: authHeaders(),
           }),
         ]);
@@ -219,12 +226,16 @@ const AdminPayments = () => {
         setTotal(listRes.data.total || 0);
         setPages(listRes.data.pages || 1);
         setBlocks(blocksRes.data.blocks || []);
-        setAccessError(false);
+        setAccessError(null);
       } catch (error) {
         console.error("Load payments error:", error);
 
         if ([401, 403].includes(error.response?.status)) {
-          setAccessError(true);
+          setAccessError({
+            status: error.response.status,
+            message: error.response.data?.message || "",
+            reason: error.response.data?.reason || "",
+          });
         } else if (!silent) {
           toast.error("Failed to load payments");
         }
@@ -249,6 +260,13 @@ const AdminPayments = () => {
     setPage(1);
   };
 
+  const signInAgain = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    localStorage.removeItem("tokenExpiry");
+    navigate("/login", { replace: true });
+  };
+
   // ---------------------------------------------------
   // Actions
   // ---------------------------------------------------
@@ -256,8 +274,8 @@ const AdminPayments = () => {
     try {
       setBusyKey(cashfreeOrderId);
 
-      const { data } = await axios.post(
-        `${API_BASE}/api/payments/admin/recheck/${cashfreeOrderId}`,
+      const { data } = await api.post(
+        `/api/payments/admin/recheck/${cashfreeOrderId}`,
         {},
         { headers: authHeaders() }
       );
@@ -288,8 +306,8 @@ const AdminPayments = () => {
     try {
       setBusyKey(block.user);
 
-      await axios.post(
-        `${API_BASE}/api/payments/admin/unblock/${block.user}`,
+      await api.post(
+        `/api/payments/admin/unblock/${block.user}`,
         {},
         { headers: authHeaders() }
       );
@@ -324,13 +342,36 @@ const AdminPayments = () => {
           <p className="text-sm mt-2" style={{ color: MUTED }}>
             Please sign in with an admin account to view payments.
           </p>
-          <Link
-            to="/"
-            className="mt-5 inline-block px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
-            style={{ background: STEEL }}
-          >
-            Back to dashboard
-          </Link>
+
+          {accessError.reason && (
+            <p
+              className="mt-3 text-xs font-mono rounded-lg px-3 py-2 break-words"
+              style={{ background: SURFACE_MUTED, color: INK }}
+            >
+              Error {accessError.status}: {accessError.reason}
+            </p>
+          )}
+
+          <div className="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
+            <Link
+              to="/"
+              className="inline-block px-5 py-2.5 rounded-xl text-sm font-semibold text-white"
+              style={{ background: STEEL }}
+            >
+              Back to dashboard
+            </Link>
+
+            {accessError.status === 401 && (
+              <button
+                type="button"
+                onClick={signInAgain}
+                className="inline-block px-5 py-2.5 rounded-xl text-sm font-semibold"
+                style={{ background: AMBER, color: "#1A1200" }}
+              >
+                Sign in again
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
