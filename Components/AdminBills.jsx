@@ -586,8 +586,9 @@ const AdminBills = () => {
       <title>Invoice ${invoiceNumber}</title>
       <style>
         * { box-sizing: border-box; font-family: Arial, sans-serif; font-size: 11px; }
+        @page { size: A4 landscape; margin: 8mm; }
         body { padding: 10px; background: #fff; color: #000; }
-        .invoice-container { width: 100%; max-width: 950px; margin: 0 auto; border: 2px solid #000; padding: 10px; }
+        .invoice-container { width: 100%; max-width: 1300px; margin: 0 auto; border: 2px solid #000; padding: 10px; }
         .company-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 5px; }
         .company-name { font-size: 20px; font-weight: bold; letter-spacing: 0.5px; }
         .company-sub { font-size: 11px; font-weight: bold; margin-top: 2px; }
@@ -597,9 +598,10 @@ const AdminBills = () => {
         .info-title { font-weight: bold; text-decoration: underline; font-size: 10px; margin-bottom: 4px; display: block; text-transform: uppercase; }
         .info-row { display: flex; margin-bottom: 2px; }
         .info-label { width: 85px; font-weight: bold; }
-        table.invoice-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
-        table.invoice-table th, table.invoice-table td { border: 1px solid #000; padding: 4px 3px; font-size: 10px; }
-        table.invoice-table th { background: #f2f2f2; text-align: center; font-weight: bold; }
+        table.invoice-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; table-layout: fixed; }
+        table.invoice-table th, table.invoice-table td { border: 1px solid #000; padding: 3px 2px; font-size: 9px; overflow: hidden; white-space: nowrap; }
+        table.invoice-table td:nth-child(2) { white-space: normal; word-break: break-word; }
+        table.invoice-table th { background: #f2f2f2; text-align: center; font-weight: bold; white-space: normal; }
         .total-row td { font-weight: bold; background: #fafafa; }
         .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
         .summary-table td { border: 1px solid #000; padding: 4px; font-size: 11px; }
@@ -610,7 +612,11 @@ const AdminBills = () => {
         .footer-qr .qr-caption { font-weight: bold; margin-top: 4px; font-size: 10px; }
         .footer-qr .qr-upi { font-size: 9px; color: #333; margin-top: 2px; word-break: break-all; }
         .footer-right { padding: 5px; display: flex; flex-direction: column; justify-content: space-between; }
-        @media print { body { padding: 0; } .invoice-container { border: 2px solid #000; } }
+        @media print {
+          body { padding: 0; }
+          .invoice-container { border: 2px solid #000; max-width: 100%; }
+          @page { size: A4 landscape; margin: 8mm; }
+        }
       </style>
     </head>
     <body>
@@ -650,6 +656,23 @@ const AdminBills = () => {
         </div>
 
         <table class="invoice-table">
+          <colgroup>
+            <col style="width:3%" />
+            <col style="width:15%" />
+            <col style="width:6%" />
+            <col style="width:4%" />
+            <col style="width:5%" />
+            <col style="width:6%" />
+            <col style="width:8%" />
+            <col style="width:5%" />
+            <col style="width:7%" />
+            <col style="width:5%" />
+            <col style="width:7%" />
+            <col style="width:5%" />
+            <col style="width:7%" />
+            <col style="width:7%" />
+            <col style="width:9%" />
+          </colgroup>
           <thead>
             <tr>
               <th rowspan="2">S.R. NO.</th>
