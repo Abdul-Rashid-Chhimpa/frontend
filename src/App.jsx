@@ -210,7 +210,7 @@ function App() {
             path="/admin/adminbilty"
             element={
               <ProtectedRoute adminOnly>
-                <AdminPayments />
+                <AdminBiltyUpload />
               </ProtectedRoute>
             }
           />
