@@ -207,7 +207,7 @@ function App() {
             }
           />
             <Route
-            path="/admin/adminbiltyupload"
+            path="/admin/adminbilty"
             element={
               <ProtectedRoute adminOnly>
                 <AdminPayments />
