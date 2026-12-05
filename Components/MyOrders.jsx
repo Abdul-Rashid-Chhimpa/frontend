@@ -1303,7 +1303,14 @@ const MyOrders = () => {
   // ====================================================
 
   const handleDownloadInvoice = (order, billCopy = 1) => {
-    const normalizedStatus = normalizeStatus(order.status);
+    const payment = getPaymentInfo(order);
+    const rawStatus = normalizeStatus(order.status);
+
+    // Same promotion as the status badge: a paid order that the admin
+    // hasn't manually confirmed yet is treated as Confirmed, so the
+    // unlock check here matches what the button on screen shows.
+    const normalizedStatus =
+      payment.isPaid && rawStatus === "Pending" ? "Confirmed" : rawStatus;
 
     // Bill 1: unlocks after admin confirms the order
     const isStatusUnlocked = ["Confirmed", "Shipped", "Delivered"].includes(
@@ -2388,9 +2395,23 @@ const MyOrders = () => {
 
           <div className="space-y-6 sm:space-y-8">
             {orders.map((order) => {
-              const displayStatus = normalizeStatus(order.status);
+              const payment = getPaymentInfo(order);
 
-              const statusStyle = getStatusStyle(order.status);
+              const rawStatus = normalizeStatus(order.status);
+
+              // If the payment has gone through but the admin hasn't
+              // manually clicked "Confirmed" on this order yet, show it
+              // as Confirmed instead of stuck on "Pending" — to a
+              // customer, "Pending" reads as "my payment hasn't gone
+              // through", which is wrong once it has. Orders that are
+              // genuinely unpaid never reach this screen (isOrderVisible
+              // filters those out), so this only promotes paid orders.
+              const displayStatus =
+                payment.isPaid && rawStatus === "Pending"
+                  ? "Confirmed"
+                  : rawStatus;
+
+              const statusStyle = getStatusStyle(displayStatus);
 
               const isUnlocked = ["Confirmed", "Shipped", "Delivered"].includes(
                 displayStatus
@@ -2400,8 +2421,6 @@ const MyOrders = () => {
               const isCasesUnlocked = casesCount > 0;
 
               const breakdown = getOrderBreakdown(order);
-
-              const payment = getPaymentInfo(order);
 
               const isHighlighted =
                 highlightId && String(order._id) === String(highlightId);
@@ -2609,7 +2628,7 @@ const MyOrders = () => {
                         border: `1px solid ${BORDER}`,
                       }}
                     >
-                      <OrderStepper status={order.status} order={order} />
+                      <OrderStepper status={displayStatus} order={order} />
                     </div>
 
                     {/* ITEMS */}
