@@ -832,9 +832,6 @@ const AdminBills = () => {
                     </div>
 
                     <div className="text-xs text-gray-600 space-y-1 mb-4">
-                       <p>
-                        <span className="font-semibold text-gray-800">Product:</span> {title}
-                      </p>
                       <p>
                         <span className="font-semibold text-gray-800">Customer:</span> {name}
                       </p>
