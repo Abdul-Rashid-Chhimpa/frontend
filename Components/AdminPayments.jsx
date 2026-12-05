@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Unlock,
   Wallet,
+  AlertTriangle,
 } from "lucide-react";
 
 // ======================================================
@@ -110,6 +111,22 @@ const authHeaders = () => {
   return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
+// Turns any axios error into a readable one-line message
+const describeError = (error) => {
+  const status = error.response?.status;
+  const data = error.response?.data;
+
+  const detail =
+    (typeof data === "string" ? data.slice(0, 160) : null) ||
+    data?.error ||
+    data?.reason ||
+    data?.message ||
+    error.message ||
+    "Unknown error";
+
+  return `${status ? `(${status}) ` : ""}${detail}`;
+};
+
 // ======================================================
 // SMALL COMPONENTS
 // ======================================================
@@ -185,6 +202,8 @@ const AdminPayments = () => {
   const [loading, setLoading] = useState(true);
   // null = fine, otherwise { status, message, reason }
   const [accessError, setAccessError] = useState(null);
+  // Persistent error text shown in a red box (non-auth failures)
+  const [loadError, setLoadError] = useState("");
   const [busyKey, setBusyKey] = useState(null);
 
   const activeBlocksCount = blocks.filter((b) => b.isBlocked).length;
@@ -227,6 +246,7 @@ const AdminPayments = () => {
         setPages(listRes.data.pages || 1);
         setBlocks(blocksRes.data.blocks || []);
         setAccessError(null);
+        setLoadError("");
       } catch (error) {
         console.error("Load payments error:", error);
 
@@ -236,8 +256,13 @@ const AdminPayments = () => {
             message: error.response.data?.message || "",
             reason: error.response.data?.reason || "",
           });
-        } else if (!silent) {
-          toast.error("Failed to load payments");
+        } else {
+          const text = describeError(error);
+          setLoadError(text);
+
+          if (!silent) {
+            toast.error(`Failed to load payments ${text}`, { duration: 7000 });
+          }
         }
       } finally {
         if (!silent) setLoading(false);
@@ -291,7 +316,9 @@ const AdminPayments = () => {
       fetchData(true);
     } catch (error) {
       console.error("Recheck error:", error);
-      toast.error(error.response?.data?.message || "Re-check failed");
+      toast.error(`Re-check failed ${describeError(error)}`, {
+        duration: 6000,
+      });
     } finally {
       setBusyKey(null);
     }
@@ -316,7 +343,9 @@ const AdminPayments = () => {
       fetchData(true);
     } catch (error) {
       console.error("Unblock error:", error);
-      toast.error(error.response?.data?.message || "Unblock failed");
+      toast.error(`Unblock failed ${describeError(error)}`, {
+        duration: 6000,
+      });
     } finally {
       setBusyKey(null);
     }
@@ -416,6 +445,41 @@ const AdminPayments = () => {
             Refresh
           </button>
         </div>
+
+        {/* LOAD ERROR (stays visible until the next successful load) */}
+        {loadError && (
+          <div
+            className="rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+            style={{ background: "#FBE7E7", border: "1px solid #F1BDBC" }}
+          >
+            <AlertTriangle
+              size={22}
+              className="shrink-0"
+              style={{ color: "#B4302F" }}
+            />
+
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold" style={{ color: "#B4302F" }}>
+                Could not load payments
+              </p>
+              <p
+                className="text-xs font-mono mt-1 break-words"
+                style={{ color: INK }}
+              >
+                {loadError}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => fetchData()}
+              className="px-4 py-2 rounded-xl text-xs font-semibold text-white"
+              style={{ background: "#B4302F" }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
         {/* STATS */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -598,7 +662,9 @@ const AdminPayments = () => {
               <div className="p-10 text-center">
                 <Wallet size={36} className="mx-auto mb-3" style={{ color: MUTED }} />
                 <p className="text-sm font-medium" style={{ color: MUTED }}>
-                  No payments found.
+                  {loadError
+                    ? "Payments could not be loaded."
+                    : "No payments found."}
                 </p>
               </div>
             ) : (
