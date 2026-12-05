@@ -67,11 +67,8 @@ const LOGO_SRC = "/logowithqoute.png";
 // ------------------------------------------------------
 // TRANSPORTATION CHARGE SETTINGS
 // ------------------------------------------------------
-// Product ke database me jo field ho uska naam yahan list me hai.
-// Agar tumhare backend me naam alag hai to pickTransport() me add kar dena.
-//
-// false = transport charge product ka flat charge hai (qty se multiply nahi hoga)
-// true  = transport charge per unit hai (qty se multiply hoga)
+// false = transport charge is a flat charge per product line (not multiplied by qty)
+// true  = transport charge is per unit (multiplied by qty)
 // ------------------------------------------------------
 
 const TRANSPORT_MULTIPLY_QTY = false;
@@ -89,7 +86,7 @@ const PAYMENT_QR_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 )}`;
 
 // ======================================================
-// PAYMENT HELPERS (NEW)
+// PAYMENT HELPERS
 // ======================================================
 
 const PAID_VALUES = ["paid", "success", "successful", "completed", "captured"];
@@ -104,7 +101,7 @@ const UNPAID_VALUES = [
   "active",
 ];
 
-// Order ka payment info (paid hai ya nahi, kab, kis id se)
+// Payment info of an order (is it paid, when, with which id)
 const getPaymentInfo = (order) => {
   const ps = String(order?.paymentStatus || "").trim().toLowerCase();
   const paymentId = order?.paymentId ? String(order.paymentId) : "";
@@ -120,7 +117,7 @@ const getPaymentInfo = (order) => {
   };
 };
 
-// Unpaid / payment-pending orders My Orders mein nahi dikhane
+// Unpaid / payment-pending orders must not appear in My Orders
 const isOrderVisible = (order) => {
   const ps = String(order?.paymentStatus || "").trim().toLowerCase();
   const st = String(order?.status || "").trim().toLowerCase();
@@ -444,12 +441,14 @@ const getCustomerState = (order, user) => {
   return String(fromOrder || user?.state || "Rajasthan").trim();
 };
 
+// Rajasthan (company state) => CGST + SGST. Any other state => IGST.
 const isRajasthanState = (stateName, stateCode) => {
   const s = String(stateName || "").trim().toLowerCase();
   const c = String(stateCode || "").trim().toLowerCase();
 
   return (
     s === COMPANY_STATE ||
+    s.includes(COMPANY_STATE) ||
     s === "rj" ||
     c === "rj" ||
     c === "08" ||
@@ -466,35 +465,127 @@ const getCustomerMobile = (user, order) =>
   order?.phone ||
   "N/A";
 
+// GST rate of an order item.
+// New orders save it as "gstRate", older ones as "gst".
+// Falls back to the product's GST from the database.
+const readItemGstRate = (item, product, mapGst) => {
+  const fromItem = [
+    item?.gst,
+    item?.gstRate,
+    item?.gstPercent,
+    item?.gstPercentage,
+    item?.taxRate,
+  ]
+    .map(Number)
+    .find((n) => Number.isFinite(n) && n > 0);
+
+  if (fromItem) {
+    return fromItem;
+  }
+
+  if (mapGst !== undefined && Number.isFinite(Number(mapGst))) {
+    return Number(mapGst);
+  }
+
+  const fromProduct = Number(product?.gst);
+  return Number.isFinite(fromProduct) ? fromProduct : 0;
+};
+
 // ======================================================
 // TRANSPORTATION CHARGE HELPERS
+// (value is read from the database, never invented here)
 // ======================================================
+
+const TRANSPORT_KEYS = [
+  "transportCharge",
+  "transportationCharge",
+  "transportCharges",
+  "transportationCharges",
+  "transportCost",
+  "transport",
+];
 
 const toPositiveNumber = (v) => {
   const n = Number(v);
-  return isNaN(n) || n <= 0 ? 0 : n;
+  return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-// Product / item object se transportation charge nikalo
-// (backend me jis naam se save ho, wo yahan list me hona chahiye)
-const pickTransport = (obj) => {
+// Reads a stored transport value from an object.
+// Returns undefined when the field was never stored
+// (so "stored as 0" and "never stored" can be told apart).
+const readStoredTransport = (obj) => {
   if (!obj || typeof obj !== "object") {
-    return 0;
+    return undefined;
   }
 
-  return toPositiveNumber(
-    obj.transportationCharge ??
-      obj.transportationCharges ??
-      obj.transportCharge ??
-      obj.transportCharges ??
-      obj.transportation ??
-      obj.transportCost ??
-      obj.transport ??
-      0
-  );
+  for (const key of TRANSPORT_KEYS) {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== "") {
+      return toPositiveNumber(obj[key]);
+    }
+  }
+
+  return undefined;
 };
 
-// Ek item (line) ka total transport charge. 0 = nahi hai -> UI/invoice me "-"
+// Pricing tier that applies to the ordered quantity
+// (only used to LOOK UP the charge stored on that tier)
+const getPricingTierForQty = (pricing, qty) => {
+  if (!Array.isArray(pricing) || pricing.length === 0) {
+    return null;
+  }
+
+  const sorted = [...pricing].sort(
+    (x, y) =>
+      Number(x.quantity || x.minQty || 0) - Number(y.quantity || y.minQty || 0)
+  );
+
+  let chosen = sorted[0];
+
+  for (const tier of sorted) {
+    if (Number(tier.quantity || tier.minQty || 0) <= qty) {
+      chosen = tier;
+    } else {
+      break;
+    }
+  }
+
+  return chosen;
+};
+
+// Transport amount of one order line, taken from the database:
+// 1) the value saved inside the order item (what the customer was charged)
+// 2) older orders: the charge stored on the product's pricing tier
+// 3) otherwise 0
+const getItemTransportFromDB = (item, product) => {
+  const saved = readStoredTransport(item);
+
+  if (saved !== undefined) {
+    return saved;
+  }
+
+  const qty = Number(item?.quantity || item?.qty || 1);
+
+  const populated =
+    item?.productId && typeof item.productId === "object" ? item.productId : null;
+
+  const prod = product || populated;
+
+  const tierCharge = readStoredTransport(getPricingTierForQty(prod?.pricing, qty));
+
+  if (tierCharge !== undefined) {
+    return tierCharge;
+  }
+
+  const productCharge = readStoredTransport(prod);
+
+  if (productCharge !== undefined) {
+    return productCharge;
+  }
+
+  return 0;
+};
+
+// Transport charge of one line (item.transportCharge is already filled from the DB)
 const getLineTransport = (item) => {
   const base = toPositiveNumber(item?.transportCharge);
 
@@ -507,6 +598,14 @@ const getLineTransport = (item) => {
 
 const getOrderTransport = (order) =>
   (order?.items || []).reduce((sum, it) => sum + getLineTransport(it), 0);
+
+// Total GST of an order
+const getOrderGstTotal = (order) =>
+  (order?.items || []).reduce((acc, it) => {
+    const taxable = Number(it.price || 0) * Number(it.quantity || 1);
+    const rate = Number(it.gst || 0);
+    return acc + (rate > 0 ? (taxable * rate) / 100 : 0);
+  }, 0);
 
 // ======================================================
 // SHIPPING FEE
@@ -536,9 +635,8 @@ const extractShippingFee = (order) => {
     });
   }
 
-  // Calculate difference
-  // (transportation charge alag se dikhta hai, isliye usse minus kiya
-  //  taaki shipping + transport double count na ho)
+  // Whatever is left of the paid total after items, GST and transport
+  // (GST and transport are subtracted so they are not counted as shipping)
   if (fee === 0 && order.totalAmount && order.items) {
     const itemsSum = order.items.reduce(
       (acc, item) =>
@@ -547,9 +645,13 @@ const extractShippingFee = (order) => {
     );
 
     const diff =
-      Number(order.totalAmount) - itemsSum - getOrderTransport(order);
+      Number(order.totalAmount) -
+      itemsSum -
+      getOrderGstTotal(order) -
+      getOrderTransport(order);
 
-    if (diff > 0) {
+    // Ignore rounding differences of less than 1 rupee
+    if (diff >= 1) {
       fee = diff;
     }
   }
@@ -558,7 +660,7 @@ const extractShippingFee = (order) => {
 };
 
 // ======================================================
-// ORDER BREAKDOWN (receipt card ke totals ke liye)
+// ORDER BREAKDOWN (totals of the receipt card)
 // ======================================================
 
 const getOrderBreakdown = (order) => {
@@ -569,11 +671,7 @@ const getOrderBreakdown = (order) => {
     0
   );
 
-  const gstTotal = items.reduce((acc, it) => {
-    const taxable = Number(it.price || 0) * Number(it.quantity || 1);
-    const rate = Number(it.gst || 0);
-    return acc + (rate > 0 ? (taxable * rate) / 100 : 0);
-  }, 0);
+  const gstTotal = getOrderGstTotal(order);
 
   const shipping = extractShippingFee(order);
   const transport = getOrderTransport(order);
@@ -849,10 +947,10 @@ const MyOrders = () => {
 
   const [deletingId, setDeletingId] = useState(null);
 
-  // Payment ke baad ek baar dikhne wala success banner (auto-hide)
+  // One-time payment success banner (auto-hides)
   const [paymentBanner, setPaymentBanner] = useState(null);
 
-  // Naya paid order thodi der highlight hota hai
+  // A freshly paid order is highlighted for a few seconds
   const [highlightId, setHighlightId] = useState(null);
 
   // Stores the status we previously saw for each order.
@@ -892,9 +990,8 @@ const MyOrders = () => {
 
   // ====================================================
   // PAYMENT SUCCESS BANNER (one-time)
-  // /order-status page payment SUCCESS verify hone par
-  // localStorage mein "paymentSuccess" set karta hai.
-  // Yahan wo ek baar padhkar hata diya jata hai.
+  // The /order-status page sets "paymentSuccess" in localStorage
+  // after the payment is verified. It is read once and removed here.
   // ====================================================
 
   useEffect(() => {
@@ -920,7 +1017,7 @@ const MyOrders = () => {
     }
   }, []);
 
-  // Banner 8 second baad apne aap hat jaye
+  // Banner hides itself after 8 seconds
   useEffect(() => {
     if (!paymentBanner) {
       return undefined;
@@ -950,12 +1047,12 @@ const MyOrders = () => {
       }
 
       // ------------------------------------------------
-      // PRODUCT GST / HSN / TRANSPORT MAP
+      // PRODUCT MAPS (GST, HSN and the full product with its pricing tiers)
       // ------------------------------------------------
 
       let gstMap = {};
       let hsnMap = {};
-      let transportMap = {};
+      let productMap = {};
 
       try {
         const productRes = await axios.get(`${API_BASE}/api/products`);
@@ -964,18 +1061,15 @@ const MyOrders = () => {
           productRes.data.products || productRes.data || [];
 
         productList.forEach((prod) => {
-          gstMap[String(prod._id)] =
-            prod.gst !== undefined ? Number(prod.gst) : 0;
+          const id = String(prod._id);
+
+          gstMap[id] = prod.gst !== undefined ? Number(prod.gst) : 0;
 
           if (prod.hsnCode && String(prod.hsnCode).trim()) {
-            hsnMap[String(prod._id)] = String(prod.hsnCode).trim();
+            hsnMap[id] = String(prod.hsnCode).trim();
           }
 
-          // Product ka transportation charge (database se)
-          const tr = pickTransport(prod);
-          if (tr > 0) {
-            transportMap[String(prod._id)] = tr;
-          }
+          productMap[id] = prod;
         });
       } catch (prodErr) {
         console.error("Error fetching products for GST:", prodErr);
@@ -1000,7 +1094,7 @@ const MyOrders = () => {
       const invoiceMap = buildInvoiceNumberMap(allOrders);
 
       // ------------------------------------------------
-      // ONLY CURRENT USER ORDERS (+ sirf paid / valid orders)
+      // ONLY CURRENT USER ORDERS (+ only paid / valid orders)
       // ------------------------------------------------
 
       let myOrders = allOrders.filter((order) => {
@@ -1025,19 +1119,14 @@ const MyOrders = () => {
             item.productId?._id || item.productId || item.id || item._id || ""
           );
 
-          let finalGst = 0;
+          const product =
+            productMap[targetId] ||
+            (item.productId && typeof item.productId === "object"
+              ? item.productId
+              : null);
 
-          if (item.gst !== undefined && item.gst !== null && Number(item.gst) > 0) {
-            finalGst = Number(item.gst);
-          } else if (targetId && gstMap[targetId] !== undefined) {
-            finalGst = gstMap[targetId];
-          } else if (
-            item.productId &&
-            typeof item.productId === "object" &&
-            item.productId.gst !== undefined
-          ) {
-            finalGst = Number(item.productId.gst);
-          }
+          // GST rate (works for "gst" and the newer "gstRate")
+          const finalGst = readItemGstRate(item, product, gstMap[targetId]);
 
           // Only real HSN from item or product DB — never invent a code
           const realHsn =
@@ -1046,14 +1135,8 @@ const MyOrders = () => {
             (hsnMap[targetId] && String(hsnMap[targetId]).trim()) ||
             "";
 
-          // Transportation charge: pehle item, fir populated product, fir product list
-          // Nahi mila to 0 (UI/invoice me "-" dikhega)
-          const realTransport =
-            pickTransport(item) ||
-            pickTransport(
-              typeof item.productId === "object" ? item.productId : null
-            ) ||
-            (transportMap[targetId] ? transportMap[targetId] : 0);
+          // Transport charge exactly as stored in the database (0 if none)
+          const realTransport = getItemTransportFromDB(item, product);
 
           return {
             ...item,
@@ -1285,6 +1368,7 @@ const MyOrders = () => {
 
     const customerStateCode = user?.stateCode || "";
 
+    // Rajasthan => CGST + SGST, any other state => IGST
     const isIntraState = isRajasthanState(customerState, customerStateCode);
 
     const customerMobile = getCustomerMobile(user, order);
@@ -1336,7 +1420,7 @@ const MyOrders = () => {
 
       const taxAmt = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
 
-      // Is product ka transportation charge (nahi hai to 0 -> "-")
+      // Transport charge of this product (stored in the database, 0.00 if none)
       const transportAmt = getLineTransport(item);
 
       let cgstRate = 0;
@@ -1396,7 +1480,7 @@ const MyOrders = () => {
           <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
           <td style="text-align:right;">${!isIntraState ? fmt(igstAmt) : "-"}</td>
 
-          <td style="text-align:right;">${transportAmt > 0 ? fmt(transportAmt) : "-"}</td>
+          <td style="text-align:right;">${fmt(transportAmt)}</td>
 
           <td style="text-align:right;font-weight:bold;">${fmt(lineTotal)}</td>
         </tr>
@@ -1437,7 +1521,7 @@ const MyOrders = () => {
           <td style="text-align:center;">${!isIntraState ? "0%" : "-"}</td>
           <td style="text-align:right;">${!isIntraState ? "0.00" : "-"}</td>
 
-          <td style="text-align:right;">-</td>
+          <td style="text-align:right;">0.00</td>
 
           <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
         </tr>
@@ -1792,6 +1876,15 @@ const MyOrders = () => {
                 <span>: ${user?.gstin || "N/A"}</span>
               </div>
 
+              <div class="info-row">
+                <span class="info-label">GST Type</span>
+                <span>: ${
+                  isIntraState
+                    ? "CGST + SGST (Intra-state)"
+                    : "IGST (Inter-state)"
+                }</span>
+              </div>
+
             </div>
 
             <!-- SHIPPED TO -->
@@ -1882,7 +1975,7 @@ const MyOrders = () => {
                 <td></td>
                 <td style="text-align:right;">${!isIntraState ? fmt(totalIgst) : "-"}</td>
 
-                <td style="text-align:right;">${totalTransport > 0 ? fmt(totalTransport) : "-"}</td>
+                <td style="text-align:right;">${fmt(totalTransport)}</td>
 
                 <td style="text-align:right;">${fmt(finalGrandTotal)}</td>
 
@@ -1926,7 +2019,7 @@ const MyOrders = () => {
 
             <tr>
               <td style="font-weight:bold;">Total Transportation Charge</td>
-              <td>${totalTransport > 0 ? "Rs. " + fmt(totalTransport) : "-"}</td>
+              <td>Rs. ${fmt(totalTransport)}</td>
             </tr>
 
             <tr>
@@ -2171,7 +2264,7 @@ const MyOrders = () => {
       `}</style>
 
       <div className="max-w-4xl mx-auto space-y-6">
-        {/* PAYMENT SUCCESS BANNER (ek baar, 8 sec baad hat jata hai) */}
+        {/* PAYMENT SUCCESS BANNER (shown once, hides after 8 seconds) */}
 
         {paymentBanner && (
           <div
@@ -2198,7 +2291,7 @@ const MyOrders = () => {
               </p>
 
               <p className="text-xs sm:text-sm mt-0.5" style={{ color: INK }}>
-                Aapka order place ho gaya hai
+                Your order has been placed
                 {paymentBanner.orderId
                   ? ` (Order #${String(paymentBanner.orderId)
                       .slice(-8)
@@ -2287,7 +2380,7 @@ const MyOrders = () => {
                 color: MUTED,
               }}
             >
-              Payment successful hone ke baad aapka order yahan dikhega.
+              Your order will appear here once the payment is successful.
             </p>
           </div>
         ) : (
@@ -2409,7 +2502,7 @@ const MyOrders = () => {
                       </h2>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {/* PAYMENT SUCCESSFUL – hamesha dikhta hai */}
+                        {/* PAYMENT SUCCESSFUL – always visible */}
                         {payment.isPaid && (
                           <span
                             className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-bold"
@@ -2570,7 +2663,7 @@ const MyOrders = () => {
                                   }
                                 />
 
-                                {/* PAID chip – har product par */}
+                                {/* PAID chip – on every product */}
                                 {payment.isPaid && (
                                   <span
                                     className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
@@ -2631,7 +2724,7 @@ const MyOrders = () => {
                                     Qty {item.quantity} · ₹{item.price}/unit
                                   </span>
 
-                                  {/* Transportation charge: nahi hai to "-" */}
+                                  {/* Transportation charge from the database (₹0 if none) */}
                                   <span
                                     className="w-fit inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs"
                                     style={{
@@ -2640,10 +2733,7 @@ const MyOrders = () => {
                                     }}
                                   >
                                     <Truck size={11} />
-                                    Transport:{" "}
-                                    {lineTransport > 0
-                                      ? inr(lineTransport)
-                                      : "-"}
+                                    Transport: {inr(lineTransport)}
                                   </span>
 
                                   {payment.isPaid && (
@@ -2762,9 +2852,7 @@ const MyOrders = () => {
                             Transportation Charge
                           </span>
                           <span className="font-mono" style={{ color: INK }}>
-                            {breakdown.transport > 0
-                              ? inr(breakdown.transport)
-                              : "-"}
+                            {inr(breakdown.transport)}
                           </span>
                         </div>
 
