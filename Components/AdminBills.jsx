@@ -16,10 +16,6 @@ import { useNavigate } from "react-router-dom";
 
 const API_BASE = "https://backend-3-axez.onrender.com";
 
-// true  => DB tier ka transportCharge PER UNIT hai (charge x qty)
-// false => DB tier ka transportCharge us item line ka fixed charge hai
-const TRANSPORT_PER_UNIT = true;
-
 // ======================================================
 // NUMBER TO WORDS
 // ======================================================
@@ -78,33 +74,78 @@ const buildInvoiceNumberMap = (allOrders) => {
 };
 
 // ======================================================
-// TRANSPORT (sirf DB ke product.pricing[] se)
+// TRANSPORT CHARGE (read from the database, never calculated here)
 // ======================================================
-// Qty ke hisaab se tier: sabse bada tier jiska quantity <= order qty
+// The value is used exactly as stored. No multiplying by quantity.
+// A product with no transport charge shows 0.00 on the bill.
+
+const TRANSPORT_KEYS = [
+  "transportCharge",
+  "transportationCharge",
+  "transportCharges",
+  "transportationCharges",
+  "transportCost",
+  "transport",
+];
+
+// Safe number: anything missing / negative / invalid becomes 0
+const toAmount = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+// Reads a stored transport value from an object.
+// Returns undefined when the object has no such field at all
+// (so we can tell "stored as 0" apart from "never stored").
+const readStoredTransport = (obj) => {
+  if (!obj || typeof obj !== "object") return undefined;
+
+  for (const key of TRANSPORT_KEYS) {
+    if (obj[key] !== undefined && obj[key] !== null && obj[key] !== "") {
+      return toAmount(obj[key]);
+    }
+  }
+  return undefined;
+};
+
+// Pricing tier that applies to the ordered quantity
+// (only used to LOOK UP the stored charge of that tier)
 const getPricingTierForQty = (pricing, qty) => {
   if (!Array.isArray(pricing) || pricing.length === 0) return null;
   const sorted = [...pricing].sort(
-    (x, y) => Number(x.quantity || 0) - Number(y.quantity || 0)
+    (x, y) => Number(x.quantity || x.minQty || 0) - Number(y.quantity || y.minQty || 0)
   );
   let chosen = sorted[0];
   for (const tier of sorted) {
-    if (Number(tier.quantity || 0) <= qty) chosen = tier;
+    if (Number(tier.quantity || tier.minQty || 0) <= qty) chosen = tier;
     else break;
   }
   return chosen;
 };
 
-// Return: us item line ka transport amount (0 = admin ne set nahi kiya => "-")
+// Transport amount for one order line, taken from the database.
+// 1) the value saved inside the order item (what the customer was charged)
+// 2) older orders: the value stored on the product's pricing tier
+// 3) otherwise 0
 const getItemTransportFromDB = (item, product) => {
-  const qty = Number(item.quantity || item.qty || 1);
-  const pricing =
-    product?.pricing ||
-    (item.productId && typeof item.productId === "object" ? item.productId.pricing : null);
+  // 1) Saved on the order item itself (even if it is 0)
+  const saved = readStoredTransport(item);
+  if (saved !== undefined) return saved;
 
-  const tier = getPricingTierForQty(pricing, qty);
-  const charge = Number(tier?.transportCharge || 0);
-  if (!(charge > 0)) return 0;
-  return TRANSPORT_PER_UNIT ? charge * qty : charge;
+  // 2) Fallback for older orders: product data from the database
+  const qty = Number(item.quantity || item.qty || 1);
+  const populated =
+    item.productId && typeof item.productId === "object" ? item.productId : null;
+  const prod = product || populated;
+
+  const tierCharge = readStoredTransport(getPricingTierForQty(prod?.pricing, qty));
+  if (tierCharge !== undefined) return tierCharge;
+
+  const productCharge = readStoredTransport(prod);
+  if (productCharge !== undefined) return productCharge;
+
+  // 3) Nothing stored anywhere
+  return 0;
 };
 
 // ======================================================
@@ -191,7 +232,7 @@ const AdminBills = () => {
             dynamicGst = Number(item.productId.gst);
           }
 
-          // ---- TRANSPORT (admin ne DB me jo set kiya wahi) ----
+          // ---- TRANSPORT (value stored in the database, used as-is) ----
           const transportLine = getItemTransportFromDB(item, productMap[pId]);
 
           return { ...item, gst: dynamicGst, transportLine };
@@ -392,6 +433,8 @@ const AdminBills = () => {
       const lineTotal = unitPrice * qty;
       const itemGstRate = Number(item.gst || 0);
       const totalTaxAmt = itemGstRate > 0 ? (lineTotal * itemGstRate) / 100 : 0;
+
+      // Transport charge exactly as stored in the database (0 if none)
       const lineTransport = Number(item.transportLine || 0);
 
       calculatedItemsTotal += lineTotal;
@@ -415,7 +458,7 @@ const AdminBills = () => {
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
           <td style="text-align:center;">-</td>
-          <td style="text-align:right;font-weight:bold;">${lineTransport > 0 ? money(lineTransport) : "-"}</td>
+          <td style="text-align:right;font-weight:bold;">${money(lineTransport)}</td>
         </tr>
       `;
     });
@@ -431,10 +474,10 @@ const AdminBills = () => {
       `;
     }
 
-    // Transport total: kisi product ka nahi hai to "-"
-    const transportChargeDisplay = totalTransport > 0 ? money(totalTransport) : "-";
+    // Transport total: sum of the stored line charges (Rs. 0.00 when none)
+    const transportChargeDisplay = money(totalTransport);
 
-    // Grand total = items + GST + DB transport (rows se match karta hai)
+    // Grand total = items + GST + stored transport (matches the rows)
     const finalGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + totalTransport;
     const amountInWords = numberToWords(finalGrandTotal);
 
@@ -555,7 +598,7 @@ const AdminBills = () => {
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
               <td style="text-align:center;">-</td>
-              <td style="text-align:center;font-weight:bold;">${transportChargeDisplay}</td>
+              <td style="text-align:right;font-weight:bold;">${transportChargeDisplay}</td>
             </tr>
           </tbody>
         </table>
