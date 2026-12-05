@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 
 import { CartContext } from "../Components/Context";
-// Product card is used only inside the You May Also Like carousel
+// Product card is used only inside the carousel
 import { ProductCardSugg } from "../Components/ProductCard2";
 import { CoverflowCarousel } from "../Components/CoverflowCarousel";
 import axios from "axios";
@@ -51,7 +51,7 @@ import axios from "axios";
 const API_BASE = "https://backend-3-axez.onrender.com";
 const FAV_KEY = "pedwal_favorite_products";
 
-// NEW: similar products section me max kitne cards dikhane hain
+// Similar products section me max kitne cards dikhane hain
 const SIMILAR_LIMIT = 8;
 
 // Backdrop tints
@@ -118,7 +118,7 @@ const getReviewCount = (product) =>
   0;
 
 // ======================================================
-// NEW: SIMILAR PRODUCTS HELPERS
+// SIMILAR PRODUCTS HELPERS
 // ======================================================
 
 // 1 unit ka base price (pricing array me quantity 1 wali entry, warna sabse chhoti quantity)
@@ -138,15 +138,23 @@ const getUnitBasePrice = (p) => {
 
 const getDiscountOf = (p) => Number(p?.discountPercent || p?.offer || 0) || 0;
 
-// Kitna similar hai: variantGroup > category > brand/material
-const similarityScore = (base, other) => {
-  if (!base || !other) return 0;
-  let score = 0;
-  if (base.variantGroup && base.variantGroup === other.variantGroup) score += 4;
-  if (base.category && base.category === other.category) score += 3;
-  if (base.brand && base.brand === other.brand) score += 1;
-  if (base.material && base.material === other.material) score += 1;
-  return score;
+// Same variety check (case / extra space ignore karta hai)
+const norm = (v) => String(v || "").trim().toLowerCase();
+
+const isSameVariety = (base, other) => {
+  if (!base || !other) return false;
+
+  // Current product ka variantGroup hai -> sirf wahi variety
+  if (norm(base.variantGroup)) {
+    return norm(base.variantGroup) === norm(other.variantGroup);
+  }
+
+  // variantGroup nahi hai to fallback: same category
+  if (norm(base.category)) {
+    return norm(base.category) === norm(other.category);
+  }
+
+  return false;
 };
 
 // ======================================================
@@ -314,7 +322,7 @@ const ProductDetails = () => {
   const [quantity, setQuantity] = useState(1);
   const [isPaused, setIsPaused] = useState(false);
 
-  // NEW: similar products ke liye saare products
+  // Similar products ke liye saare products
   const [allProducts, setAllProducts] = useState([]);
   const [similarLoading, setSimilarLoading] = useState(true);
 
@@ -432,7 +440,7 @@ const ProductDetails = () => {
   const batteryCapacity = Math.max(backendStock, 100);
   const isOutOfStock = maxStock <= 0;
 
-  // ================= NEW: product badalne par page ke top par jao =================
+  // ================= product badalne par page ke top par jao =================
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
   }, [id]);
@@ -512,7 +520,7 @@ const ProductDetails = () => {
     };
   }, [id, location.state]);
 
-  // ================= NEW: SAARE PRODUCTS (similar section ke liye, ek hi baar) =================
+  // ================= SAARE PRODUCTS (similar section ke liye, ek hi baar) =================
   useEffect(() => {
     let isMounted = true;
 
@@ -639,31 +647,20 @@ const ProductDetails = () => {
     return String(raw).slice(0, 14);
   }, [product]);
 
-  // ================= NEW: SIMILAR PRODUCTS =================
-  // Pehle same variantGroup/category/brand/material wale, kam hon to baaki products se bhar do.
+  // ================= SIMILAR PRODUCTS (sirf same variety) =================
   const similarProducts = useMemo(() => {
     if (!product) return [];
     const currentId = String(product._id || product.id || id);
 
-    const others = allProducts.filter(
-      (p) => String(p._id || p.id) !== currentId
-    );
-
-    const scored = others
-      .map((p) => ({ p, score: similarityScore(product, p) }))
-      .sort((a, b) => {
-        if (b.score !== a.score) return b.score - a.score;
-        // same score par in-stock pehle
-        return (Number(b.p.stock) > 0 ? 1 : 0) - (Number(a.p.stock) > 0 ? 1 : 0);
-      });
-
-    const related = scored.filter((x) => x.score > 0).map((x) => x.p);
-
-    // 4 se kam related mile to baaki products se fill karo
-    if (related.length >= 4) return related.slice(0, SIMILAR_LIMIT);
-
-    const rest = scored.filter((x) => x.score === 0).map((x) => x.p);
-    return [...related, ...rest].slice(0, SIMILAR_LIMIT);
+    return allProducts
+      .filter((p) => String(p._id || p.id) !== currentId) // current product hatao
+      .filter((p) => isSameVariety(product, p)) // sirf same variety
+      .sort(
+        // in-stock products pehle
+        (a, b) =>
+          (Number(b.stock) > 0 ? 1 : 0) - (Number(a.stock) > 0 ? 1 : 0)
+      )
+      .slice(0, SIMILAR_LIMIT);
   }, [allProducts, product, id]);
 
   const openSimilarProduct = (p) => {
@@ -671,7 +668,7 @@ const ProductDetails = () => {
   };
 
   // ======================================================
-  // GSAP EFFECTS (kept same as original)
+  // GSAP EFFECTS
   // ======================================================
   useLayoutEffect(() => {
     if (!ready) return;
@@ -1181,859 +1178,879 @@ const ProductDetails = () => {
   );
 
   return (
-    <><div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
-      {/* ================= FULL-WIDTH BANNER (edge-to-edge, outside the padded container) ================= */}
-      <div
-        ref={rootRef}
-        className="pdx-hero"
-        style={{ "--t": TINTS[safeIndex % TINTS.length] }}
-      >
-        {imagesList.map((_, i) => (
-          <div
-            key={i}
-            className="pdx-bg"
-            data-on={i === safeIndex}
-            style={{ "--t": TINTS[i % TINTS.length] }} />
-        ))}
+    <>
+      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-indigo-50/30 to-purple-50/20 pb-16">
+        {/* ================= FULL-WIDTH BANNER ================= */}
+        <div
+          ref={rootRef}
+          className="pdx-hero"
+          style={{ "--t": TINTS[safeIndex % TINTS.length] }}
+        >
+          {imagesList.map((_, i) => (
+            <div
+              key={i}
+              className="pdx-bg"
+              data-on={i === safeIndex}
+              style={{ "--t": TINTS[i % TINTS.length] }}
+            />
+          ))}
 
-        <div className="max-w-7xl mx-auto">
-          <div
-            ref={stageRef}
-            className="pdx-stage"
-            onPointerDown={onStageDown}
-            onPointerMove={onStageMove}
-            onPointerUp={onStageUp}
-            onPointerCancel={onStageUp}
-          >
-            <div ref={wordRef} className="pdx-word">
-              {wordText}
+          <div className="max-w-7xl mx-auto">
+            <div
+              ref={stageRef}
+              className="pdx-stage"
+              onPointerDown={onStageDown}
+              onPointerMove={onStageMove}
+              onPointerUp={onStageUp}
+              onPointerCancel={onStageUp}
+            >
+              <div ref={wordRef} className="pdx-word">
+                {wordText}
+              </div>
+
+              <div ref={floatRef} className="pdx-float">
+                <div ref={tiltRef} className="pdx-tilt">
+                  {imagesList.map((src, i) => (
+                    <img
+                      key={i}
+                      ref={(el) => (shoeRefs.current[i] = el)}
+                      src={src}
+                      alt={`${product.name} ${i + 1}`}
+                      className="pdx-shoe"
+                      draggable={false}
+                      onError={(e) => {
+                        e.target.src = "/no-image.png";
+                      }}
+                    />
+                  ))}
+                </div>
+                <div ref={floorRef} className="pdx-floor" />
+              </div>
+
+              <div ref={sheenRef} className="pdx-sheen" />
+              <div ref={loupeRef} className="pdx-loupe">
+                <span ref={loupeImgRef} />
+              </div>
+
+              <span className="pdx-hint" data-seen={hintSeen}>
+                <span className="pdx-hint-fine">Hold to magnify · Click for full view</span>
+                <span className="pdx-hint-touch">Tap for full view</span>
+              </span>
             </div>
 
-            <div ref={floatRef} className="pdx-float">
-              <div ref={tiltRef} className="pdx-tilt">
-                {imagesList.map((src, i) => (
-                  <img
+            {/* Thumbnails */}
+            {imagesList.length > 1 && (
+              <div className="flex gap-2 px-3 sm:px-6 lg:px-8 pb-4 overflow-x-auto">
+                {imagesList.map((img, i) => (
+                  <button
                     key={i}
-                    ref={(el) => (shoeRefs.current[i] = el)}
-                    src={src}
-                    alt={`${product.name} ${i + 1}`}
-                    className="pdx-shoe"
-                    draggable={false}
-                    onError={(e) => {
-                      e.target.src = "/no-image.png";
-                    } } />
+                    type="button"
+                    className={`pdx-thumb ${safeIndex === i ? "is-on" : ""}`}
+                    onClick={() => setSelectedImage(i)}
+                  >
+                    <img src={img} alt="" />
+                  </button>
                 ))}
               </div>
-              <div ref={floorRef} className="pdx-floor" />
-            </div>
-
-            <div ref={sheenRef} className="pdx-sheen" />
-            <div ref={loupeRef} className="pdx-loupe">
-              <span ref={loupeImgRef} />
-            </div>
-
-            <span className="pdx-hint" data-seen={hintSeen}>
-              <span className="pdx-hint-fine">Hold to magnify · Click for full view</span>
-              <span className="pdx-hint-touch">Tap for full view</span>
-            </span>
-          </div>
-
-          {/* Thumbnails */}
-          {imagesList.length > 1 && (
-            <div className="flex gap-2 px-3 sm:px-6 lg:px-8 pb-4 overflow-x-auto">
-              {imagesList.map((img, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={`pdx-thumb ${safeIndex === i ? "is-on" : ""}`}
-                  onClick={() => setSelectedImage(i)}
-                >
-                  <img src={img} alt="" />
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
-        {/* Back button */}
-        <button
-          onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-indigo-600 mb-4 transition"
-        >
-          <ArrowLeft size={16} />
-          Back
-        </button>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
-          {/* ================= LEFT: IMAGES + DETAILS ================= */}
-          <div className="lg:col-span-7 space-y-5">
-            {/* PRODUCT INFO CARD */}
-            <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 leading-tight">
-                    {product.name}
-                  </h1>
-                  <div className="flex flex-wrap items-center gap-2 mt-2">
-                    {product.brand && (
-                      <span className="text-sm text-gray-500">{product.brand}</span>
-                    )}
-                    {product.category && (
-                      <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700">
-                        <Tag size={11} />
-                        {product.category}
-                      </span>
-                    )}
-                    {product.isNewProduct && (
-                      <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
-                        NEW
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Like */}
-                <button
-                  ref={likeBtnRef}
-                  type="button"
-                  onClick={toggleLike}
-                  className="pdx-like"
-                  aria-pressed={liked}
-                  title={liked ? "Remove from favourites" : "Add to favourites"}
-                >
-                  <svg viewBox="0 0 24 24">
-                    <path d={HEART} />
-                  </svg>
-                  <span ref={burstRef} className="pdx-burst">
-                    {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-                      <svg key={i} viewBox="0 0 24 24">
-                        <path d={HEART} fill="currentColor" />
-                      </svg>
-                    ))}
-                  </span>
-                  <span ref={pillRef} className="pdx-pill">
-                    {likeMsg}
-                  </span>
-                </button>
-              </div>
-
-              {/* Rating */}
-              {(rating > 0 || reviewCount > 0) && (
-                <div className="flex items-center gap-2">
-                  <Stars value={rating} />
-                  <span className="text-sm text-gray-500">
-                    {rating > 0 ? rating.toFixed(1) : "—"}
-                    {reviewCount > 0 && ` · ${reviewCount} reviews`}
-                  </span>
-                </div>
-              )}
-
-              {/* Price + Discount */}
-              <div className="flex flex-wrap items-end gap-3">
-                <div>
-                  <p className="text-xs text-gray-500 mb-0.5">Unit Price</p>
-                  <div className="flex items-baseline gap-2">
-                    <RollingNumber
-                      value={unitPrice}
-                      className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums" />
-                    {hasDiscount && (
-                      <span className="text-base text-gray-400 line-through">
-                        {money(originalUnitPrice)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {hasDiscount && (
-                  <span className="bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
-                    {discountPercent}% OFF
-                  </span>
-                )}
-                {discountNote && (
-                  <span className="text-xs font-medium text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
-                    {discountNote}
-                  </span>
-                )}
-              </div>
-
-              {/* Specs */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-                {product.material && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Layers size={15} className="text-indigo-500" />
-                    <span>{product.material}</span>
-                  </div>
-                )}
-                {product.size && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Ruler size={15} className="text-indigo-500" />
-                    <span>{product.size}</span>
-                  </div>
-                )}
-                {product.weight && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Scale size={15} className="text-indigo-500" />
-                    <span>{product.weight}</span>
-                  </div>
-                )}
-                {product.hsnCode && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Hash size={15} className="text-indigo-500" />
-                    <span>HSN {product.hsnCode}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Quantity Pricing Tiers */}
-              {pricingTiers.length > 0 && (
-                <div className="pt-3 border-t border-gray-100">
-                  <p className="text-xs font-semibold text-gray-500 mb-2.5">
-                    Quantity based pricing
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {pricingTiers.map((tier, i) => {
-                      const isActive = i === activeTierIndex;
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => setQuantity(tier.minQty)}
-                          className={`pdx-tier ${isActive ? "" : ""}`}
-                          aria-pressed={isActive}
-                        >
-                          <small>{tier.minQty}+ units</small>
-                          <b>{money(tier.price)}</b>
-                          {tier.transportCharge > 0 && (
-                            <em className="text-amber-600">
-                              +{money(tier.transportCharge)} transport
-                            </em>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* IMPORTANT NOTE + CALL */}
-            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-xl bg-amber-100 text-amber-700 flex-shrink-0">
-                  <Info size={18} />
-                </div>
-                <div className="space-y-2 text-sm text-amber-900">
-                  <p className="font-bold text-base">Important Notes</p>
-                  <ul className="space-y-1.5 list-disc list-inside text-xs sm:text-sm">
-                    <li>
-                      <strong>Transport Charge</strong> depends on the quantity tier you select. Higher quantity can reduce transport cost.
-                    </li>
-                    <li>
-                      <strong>GST</strong> is calculated separately on the product amount and is shown clearly in the total.
-                    </li>
-                    <li>
-                      For any query regarding transport, delivery timing or bulk orders, please call us.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              <a
-                href="tel:9251113598"
-                className="flex items-center justify-center gap-2 w-full sm:w-auto sm:inline-flex px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold text-sm transition shadow-md"
-              >
-                <Phone size={18} />
-                Call Now: 9251113598
-              </a>
-            </div>
-
-            {/* DESCRIPTION */}
-            {product.description && (
-              <div
-                id="pdx-description"
-                className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 scroll-mt-24"
-              >
-                <h3 className="font-bold text-gray-900 mb-2 text-base sm:text-lg">
-                  Description
-                </h3>
-                <p className="text-gray-600 leading-relaxed text-sm sm:text-base whitespace-pre-line">
-                  {product.description}
-                </p>
-              </div>
             )}
           </div>
+        </div>
 
-          {/* ================= RIGHT: ORDER SUMMARY (sticky) ================= */}
-          <aside className="lg:col-span-5 min-w-0">
-            <div className="lg:sticky lg:top-24 space-y-5">
-              <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
-                {/* Quantity selector */}
-                <div>
-                  <div className="flex items-center justify-between mb-2.5">
-                    <p className="text-sm font-medium text-gray-700">
-                      Select Quantity
-                    </p>
-                    <span className="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
-                      {quantity} units
-                    </span>
-                  </div>
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6">
+          {/* Back button */}
+          <button
+            onClick={() => navigate(-1)}
+            className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-indigo-600 mb-4 transition"
+          >
+            <ArrowLeft size={16} />
+            Back
+          </button>
 
-                  <input
-                    type="number"
-                    min="1"
-                    max={Math.max(1, maxStock)}
-                    value={quantity}
-                    disabled={isOutOfStock}
-                    onChange={(e) => handleQuantityChange(e.target.value)}
-                    className="w-full border-2 border-gray-200 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-base font-semibold text-center outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
-                    placeholder="Enter quantity" />
-
-                  {!isOutOfStock && (
-                    <>
-                      <input
-                        type="range"
-                        min="1"
-                        max={Math.max(1, maxStock)}
-                        value={quantity}
-                        onChange={(e) => handleQuantityChange(e.target.value)}
-                        className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600" />
-
-                      <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
-                        {quickQtys.map((q) => (
-                          <button
-                            key={q}
-                            type="button"
-                            onClick={() => setQuantity(q)}
-                            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${quantity === q
-                                ? "bg-indigo-600 text-white shadow"
-                                : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"}`}
-                          >
-                            {q === maxStock ? `Max (${q})` : q}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-
-                  {isOutOfStock && (
-                    <p className="text-sm font-semibold text-red-600 mt-1">
-                      Out of stock — cannot add this product right now
-                    </p>
-                  )}
-                </div>
-
-                {/* TOTAL BREAKDOWN */}
-                <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2.5">
-                  {hasDiscount && (
-                    <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500">
-                      <span>
-                        Original (₹{originalUnitPrice} × {quantity})
-                      </span>
-                      <span className="line-through">
-                        ₹{totalOriginalPrice.toLocaleString()}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="flex justify-between items-center text-xs sm:text-sm text-gray-600">
-                    <span>
-                      {hasDiscount ? "After discount" : "Subtotal"} (₹{unitPrice} ×{" "}
-                      {quantity})
-                    </span>
-                    <span className="font-medium">
-                      ₹{totalPrice.toLocaleString()}
-                    </span>
-                  </div>
-
-                  {hasDiscount && totalSavings > 0 && (
-                    <div className="flex justify-between items-center text-xs sm:text-sm text-emerald-700 font-semibold">
-                      <span className="flex items-center gap-1">
-                        <Tag size={13} />
-                        You save ({discountPercent}% OFF)
-                      </span>
-                      <span>− ₹{totalSavings.toLocaleString()}</span>
-                    </div>
-                  )}
-
-                  {hasGst && (
-                    <div className="flex justify-between items-center text-xs sm:text-sm text-indigo-700">
-                      <span className="flex items-center gap-1">
-                        <Percent size={13} />
-                        GST ({gstPercent}%)
-                      </span>
-                      <span className="font-medium">
-                        + ₹{gstAmount.toLocaleString()}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* TRANSPORT CHARGE - Animated Highlight */}
-                  <div className="relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-3 py-2.5">
-                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-200/40 to-transparent animate-shimmer" />
-                    <div className="relative flex justify-between items-center text-sm font-semibold text-amber-900">
-                      <span className="flex items-center gap-1.5">
-                        <Truck size={15} className="text-amber-600" />
-                        Transport Charge
-                        <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
-                          Qty based
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8">
+            {/* ================= LEFT: DETAILS ================= */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* PRODUCT INFO CARD */}
+              <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-gray-900 leading-tight">
+                      {product.name}
+                    </h1>
+                    <div className="flex flex-wrap items-center gap-2 mt-2">
+                      {product.brand && (
+                        <span className="text-sm text-gray-500">{product.brand}</span>
+                      )}
+                      {product.category && (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700">
+                          <Tag size={11} />
+                          {product.category}
                         </span>
-                      </span>
-                      <span className="text-base font-bold text-amber-800 tabular-nums">
-                        {activeTransportCharge === 0
-                          ? "FREE"
-                          : `+ ₹${activeTransportCharge.toLocaleString()}`}
-                      </span>
+                      )}
+                      {product.isNewProduct && (
+                        <span className="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">
+                          NEW
+                        </span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="border-t border-indigo-200/60 pt-2.5 flex justify-between items-center">
-                    <span className="text-gray-800 font-bold text-sm sm:text-base">
-                      Grand Total
-                    </span>
-                    <RollingNumber
-                      value={grandTotal}
-                      className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums" />
-                  </div>
-                </div>
-
-                {/* Availability — moved to bottom, right above the actions */}
-                <div className="mt-6 pt-5 border-t border-gray-100">
-                  <p className="font-semibold text-gray-800 mb-2 text-sm">
-                    Availability
-                  </p>
-                  <StockBattery stock={liveRemaining} capacity={batteryCapacity} />
-                  <div className="mt-1.5 space-y-0.5 text-xs">
-                    {alreadyInCart > 0 && (
-                      <p className="text-amber-600">
-                        Already in cart: {alreadyInCart} units
-                      </p>
-                    )}
-                    {quantity > 0 && maxStock > 0 && (
-                      <p className="text-indigo-600 font-medium">
-                        After adding {quantity}: {liveRemaining} units will remain
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* ACTIONS */}
-                <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mt-5">
-                  {renderCartButton("flex-1")}
+                  {/* Like */}
                   <button
-                    onClick={() => navigate("/cart")}
-                    className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm sm:text-base transition shadow-lg"
+                    ref={likeBtnRef}
+                    type="button"
+                    onClick={toggleLike}
+                    className="pdx-like"
+                    aria-pressed={liked}
+                    title={liked ? "Remove from favourites" : "Add to favourites"}
                   >
-                    Go to Cart
+                    <svg viewBox="0 0 24 24">
+                      <path d={HEART} />
+                    </svg>
+                    <span ref={burstRef} className="pdx-burst">
+                      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                        <svg key={i} viewBox="0 0 24 24">
+                          <path d={HEART} fill="currentColor" />
+                        </svg>
+                      ))}
+                    </span>
+                    <span ref={pillRef} className="pdx-pill">
+                      {likeMsg}
+                    </span>
                   </button>
                 </div>
+
+                {/* Rating */}
+                {(rating > 0 || reviewCount > 0) && (
+                  <div className="flex items-center gap-2">
+                    <Stars value={rating} />
+                    <span className="text-sm text-gray-500">
+                      {rating > 0 ? rating.toFixed(1) : "—"}
+                      {reviewCount > 0 && ` · ${reviewCount} reviews`}
+                    </span>
+                  </div>
+                )}
+
+                {/* Price + Discount */}
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <p className="text-xs text-gray-500 mb-0.5">Unit Price</p>
+                    <div className="flex items-baseline gap-2">
+                      <RollingNumber
+                        value={unitPrice}
+                        className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums"
+                      />
+                      {hasDiscount && (
+                        <span className="text-base text-gray-400 line-through">
+                          {money(originalUnitPrice)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {hasDiscount && (
+                    <span className="bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-full">
+                      {discountPercent}% OFF
+                    </span>
+                  )}
+                  {discountNote && (
+                    <span className="text-xs font-medium text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200">
+                      {discountNote}
+                    </span>
+                  )}
+                </div>
+
+                {/* Specs */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+                  {product.material && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Layers size={15} className="text-indigo-500" />
+                      <span>{product.material}</span>
+                    </div>
+                  )}
+                  {product.size && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Ruler size={15} className="text-indigo-500" />
+                      <span>{product.size}</span>
+                    </div>
+                  )}
+                  {product.weight && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Scale size={15} className="text-indigo-500" />
+                      <span>{product.weight}</span>
+                    </div>
+                  )}
+                  {product.hsnCode && (
+                    <div className="flex items-center gap-2 text-sm text-gray-600">
+                      <Hash size={15} className="text-indigo-500" />
+                      <span>HSN {product.hsnCode}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Quantity Pricing Tiers */}
+                {pricingTiers.length > 0 && (
+                  <div className="pt-3 border-t border-gray-100">
+                    <p className="text-xs font-semibold text-gray-500 mb-2.5">
+                      Quantity based pricing
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {pricingTiers.map((tier, i) => {
+                        const isActive = i === activeTierIndex;
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => setQuantity(tier.minQty)}
+                            className="pdx-tier"
+                            aria-pressed={isActive}
+                          >
+                            <small>{tier.minQty}+ units</small>
+                            <b>{money(tier.price)}</b>
+                            {tier.transportCharge > 0 && (
+                              <em className="text-amber-600">
+                                +{money(tier.transportCharge)} transport
+                              </em>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* IMPORTANT NOTE + CALL */}
+              <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-xl bg-amber-100 text-amber-700 flex-shrink-0">
+                    <Info size={18} />
+                  </div>
+                  <div className="space-y-2 text-sm text-amber-900">
+                    <p className="font-bold text-base">Important Notes</p>
+                    <ul className="space-y-1.5 list-disc list-inside text-xs sm:text-sm">
+                      <li>
+                        <strong>Transport Charge</strong> depends on the quantity tier you select. Higher quantity can reduce transport cost.
+                      </li>
+                      <li>
+                        <strong>GST</strong> is calculated separately on the product amount and is shown clearly in the total.
+                      </li>
+                      <li>
+                        For any query regarding transport, delivery timing or bulk orders, please call us.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+
+                <a
+                  href="tel:9251113598"
+                  className="flex items-center justify-center gap-2 w-full sm:w-auto sm:inline-flex px-5 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-semibold text-sm transition shadow-md"
+                >
+                  <Phone size={18} />
+                  Call Now: 9251113598
+                </a>
+              </div>
+
+              {/* DESCRIPTION */}
+              {product.description && (
+                <div
+                  id="pdx-description"
+                  className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6 scroll-mt-24"
+                >
+                  <h3 className="font-bold text-gray-900 mb-2 text-base sm:text-lg">
+                    Description
+                  </h3>
+                  <p className="text-gray-600 leading-relaxed text-sm sm:text-base whitespace-pre-line">
+                    {product.description}
+                  </p>
+                </div>
+              )}
             </div>
-          </aside>
+
+            {/* ================= RIGHT: ORDER SUMMARY (sticky) ================= */}
+            <aside className="lg:col-span-5 min-w-0">
+              <div className="lg:sticky lg:top-24 space-y-5">
+                <div className="bg-white rounded-2xl shadow-md border border-gray-100 p-5 sm:p-6">
+                  {/* Quantity selector */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2.5">
+                      <p className="text-sm font-medium text-gray-700">
+                        Select Quantity
+                      </p>
+                      <span className="text-xs sm:text-sm font-bold text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-full">
+                        {quantity} units
+                      </span>
+                    </div>
+
+                    <input
+                      type="number"
+                      min="1"
+                      max={Math.max(1, maxStock)}
+                      value={quantity}
+                      disabled={isOutOfStock}
+                      onChange={(e) => handleQuantityChange(e.target.value)}
+                      className="w-full border-2 border-gray-200 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-base font-semibold text-center outline-none transition disabled:bg-gray-100 disabled:cursor-not-allowed"
+                      placeholder="Enter quantity"
+                    />
+
+                    {!isOutOfStock && (
+                      <>
+                        <input
+                          type="range"
+                          min="1"
+                          max={Math.max(1, maxStock)}
+                          value={quantity}
+                          onChange={(e) => handleQuantityChange(e.target.value)}
+                          className="w-full h-2 mt-3 bg-indigo-100 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                        />
+
+                        <div className="flex flex-wrap gap-1.5 sm:gap-2 mt-3">
+                          {quickQtys.map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => setQuantity(q)}
+                              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-xs sm:text-sm font-medium transition ${
+                                quantity === q
+                                  ? "bg-indigo-600 text-white shadow"
+                                  : "bg-gray-100 text-gray-700 hover:bg-indigo-100 hover:text-indigo-700"
+                              }`}
+                            >
+                              {q === maxStock ? `Max (${q})` : q}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {isOutOfStock && (
+                      <p className="text-sm font-semibold text-red-600 mt-1">
+                        Out of stock — cannot add this product right now
+                      </p>
+                    )}
+                  </div>
+
+                  {/* TOTAL BREAKDOWN */}
+                  <div className="mt-6 p-4 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100 space-y-2.5">
+                    {hasDiscount && (
+                      <div className="flex justify-between items-center text-xs sm:text-sm text-gray-500">
+                        <span>
+                          Original (₹{originalUnitPrice} × {quantity})
+                        </span>
+                        <span className="line-through">
+                          ₹{totalOriginalPrice.toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex justify-between items-center text-xs sm:text-sm text-gray-600">
+                      <span>
+                        {hasDiscount ? "After discount" : "Subtotal"} (₹{unitPrice} ×{" "}
+                        {quantity})
+                      </span>
+                      <span className="font-medium">
+                        ₹{totalPrice.toLocaleString()}
+                      </span>
+                    </div>
+
+                    {hasDiscount && totalSavings > 0 && (
+                      <div className="flex justify-between items-center text-xs sm:text-sm text-emerald-700 font-semibold">
+                        <span className="flex items-center gap-1">
+                          <Tag size={13} />
+                          You save ({discountPercent}% OFF)
+                        </span>
+                        <span>− ₹{totalSavings.toLocaleString()}</span>
+                      </div>
+                    )}
+
+                    {hasGst && (
+                      <div className="flex justify-between items-center text-xs sm:text-sm text-indigo-700">
+                        <span className="flex items-center gap-1">
+                          <Percent size={13} />
+                          GST ({gstPercent}%)
+                        </span>
+                        <span className="font-medium">
+                          + ₹{gstAmount.toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* TRANSPORT CHARGE */}
+                    <div className="relative overflow-hidden rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 px-3 py-2.5">
+                      <div className="absolute inset-0 bg-gradient-to-r from-transparent via-amber-200/40 to-transparent animate-shimmer" />
+                      <div className="relative flex justify-between items-center text-sm font-semibold text-amber-900">
+                        <span className="flex items-center gap-1.5">
+                          <Truck size={15} className="text-amber-600" />
+                          Transport Charge
+                          <span className="text-[10px] font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded-full">
+                            Qty based
+                          </span>
+                        </span>
+                        <span className="text-base font-bold text-amber-800 tabular-nums">
+                          {activeTransportCharge === 0
+                            ? "FREE"
+                            : `+ ₹${activeTransportCharge.toLocaleString()}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-indigo-200/60 pt-2.5 flex justify-between items-center">
+                      <span className="text-gray-800 font-bold text-sm sm:text-base">
+                        Grand Total
+                      </span>
+                      <RollingNumber
+                        value={grandTotal}
+                        className="text-xl sm:text-2xl font-extrabold text-indigo-700 tabular-nums"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Availability */}
+                  <div className="mt-6 pt-5 border-t border-gray-100">
+                    <p className="font-semibold text-gray-800 mb-2 text-sm">
+                      Availability
+                    </p>
+                    <StockBattery stock={liveRemaining} capacity={batteryCapacity} />
+                    <div className="mt-1.5 space-y-0.5 text-xs">
+                      {alreadyInCart > 0 && (
+                        <p className="text-amber-600">
+                          Already in cart: {alreadyInCart} units
+                        </p>
+                      )}
+                      {quantity > 0 && maxStock > 0 && (
+                        <p className="text-indigo-600 font-medium">
+                          After adding {quantity}: {liveRemaining} units will remain
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* ACTIONS */}
+                  <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mt-5">
+                    {renderCartButton("flex-1")}
+                    <button
+                      onClick={() => navigate("/cart")}
+                      className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-semibold text-sm sm:text-base transition shadow-lg"
+                    >
+                      Go to Cart
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          {/* ================================================
+              MORE FROM THIS VARIETY - PRODUCT CAROUSEL
+          ================================================ */}
+
+          {similarLoading && (
+            <section className="mt-12 sm:mt-16">
+              <h2 className="mb-6 text-2xl font-extrabold text-gray-900">
+                More from this variety
+              </h2>
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="h-[410px] animate-pulse rounded-2xl border bg-gray-100"
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+
+          {!similarLoading && similarProducts.length > 0 && (
+            <section className="mt-12 sm:mt-16" aria-labelledby="pdx-similar-title">
+              <div className="mb-6 flex items-end justify-between gap-3 sm:mb-8">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">
+                    Same variety
+                  </span>
+                  <h2
+                    id="pdx-similar-title"
+                    className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl"
+                  >
+                    More from this variety
+                  </h2>
+                  <p className="mt-2 max-w-lg text-sm text-gray-500">
+                    Other products from the same variety as {product.name}.
+                  </p>
+                  <div className="mt-3 h-1 w-16 rounded-full bg-gradient-to-r from-indigo-600 to-amber-500" />
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="shrink-0 text-xs font-semibold text-indigo-600 transition hover:text-indigo-800 hover:underline sm:text-sm"
+                >
+                  View all products →
+                </button>
+              </div>
+
+              <CoverflowCarousel
+                slides={similarProducts.map((p) => {
+                  const base = getUnitBasePrice(p);
+                  const disc = getDiscountOf(p);
+                  const finalPrice =
+                    disc > 0 && disc < 100
+                      ? Math.round(base * (1 - disc / 100) * 100) / 100
+                      : base;
+                  const hasOffer = disc > 0 && disc < 100 && finalPrice < base;
+                  const stock = Math.max(0, Number(p.stock) || 0);
+                  const tagline = [p.brand, p.material].filter(Boolean).join(" · ");
+                  const offerText = hasOffer
+                    ? p.discountNote
+                      ? `${disc}% OFF · ${p.discountNote}`
+                      : `${disc}% OFF`
+                    : stock > 0
+                      ? `${stock} units available`
+                      : "Currently unavailable";
+
+                  return {
+                    id: String(p._id || p.id),
+                    product: p,
+                    imageUrl: getProductImages(p)[0],
+                    name: p.name || "Product",
+                    tagline,
+                    category: p.category || "",
+                    price: finalPrice,
+                    originalPrice: hasOffer ? base : undefined,
+                    offerText,
+                    stock,
+                  };
+                })}
+                renderSlide={(slide) => (
+                  <ProductCardSugg
+                    imageUrl={slide.imageUrl}
+                    name={slide.name}
+                    tagline={slide.tagline}
+                    category={slide.category}
+                    price={slide.price}
+                    originalPrice={slide.originalPrice}
+                    offerText={slide.offerText}
+                    stock={slide.stock}
+                    className="h-full w-full"
+                    onViewDetails={() => openSimilarProduct(slide.product)}
+                    onAddToCart={() => {
+                      const p = slide.product;
+                      const productId = String(p?._id || p?.id || "");
+                      const availableStock = Math.max(0, Number(p?.stock) || 0);
+
+                      if (!productId) {
+                        toast.error("Product information is unavailable");
+                        return;
+                      }
+                      if (availableStock <= 0) {
+                        toast.error("This product is currently out of stock");
+                        return;
+                      }
+
+                      const cartItems = Array.isArray(cart) ? cart : [];
+                      const quantityAlreadyInCart = cartItems
+                        .filter((item) => String(item._id || item.id) === productId)
+                        .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+
+                      if (quantityAlreadyInCart >= availableStock) {
+                        toast.error("Available stock is already in your cart");
+                        return;
+                      }
+
+                      const tiers = Array.isArray(p.pricing)
+                        ? [...p.pricing]
+                            .map((tier) => ({
+                              minQty: Number(tier.quantity || tier.minQty || 1),
+                              price: Number(tier.price) || 0,
+                              transportCharge: Number(tier.transportCharge) || 0,
+                            }))
+                            .filter((tier) => tier.minQty > 0)
+                            .sort((a, b) => a.minQty - b.minQty)
+                        : [];
+
+                      const activeTier =
+                        [...tiers].reverse().find((tier) => tier.minQty <= 1) ||
+                        tiers[0] || {
+                          minQty: 1,
+                          price: Number(p.price) || Number(slide.price) || 0,
+                          transportCharge: 0,
+                        };
+
+                      const originalPrice =
+                        Number(activeTier.price) || Number(slide.price) || 0;
+                      const productDiscount =
+                        Number(p.discountPercent || p.offer || 0) || 0;
+                      const itemPrice =
+                        productDiscount > 0 && productDiscount < 100
+                          ? Math.round(originalPrice * (1 - productDiscount / 100) * 100) / 100
+                          : originalPrice;
+                      const itemGstPercent = Number(p.gst) || 0;
+                      const itemGstAmount = (itemPrice * itemGstPercent) / 100;
+                      const itemTransportCharge = Number(activeTier.transportCharge) || 0;
+                      const itemGrandTotal =
+                        itemPrice + itemGstAmount + itemTransportCharge;
+
+                      addToCart({
+                        ...p,
+                        stock: availableStock,
+                        quantity: 1,
+                        price: itemPrice,
+                        originalPrice,
+                        discountPercent: productDiscount,
+                        transportCharge: itemTransportCharge,
+                        gstPercent: itemGstPercent,
+                        gstAmount: itemGstAmount,
+                        grandTotal: itemGrandTotal,
+                        selectedOption: {
+                          quantity: 1,
+                          price: itemPrice,
+                          transportCharge: itemTransportCharge,
+                          label: "1 unit",
+                        },
+                      });
+
+                      toast.success(`${p.name || "Product"} added to cart`);
+                    }}
+                  />
+                )}
+                getSlideKey={(slide) => slide.id}
+                cardWidth="clamp(230px, 27vw, 300px)"
+                cardHeight="430px"
+                rotate={38}
+                depth={0.48}
+                perspective={3.2}
+                falloff={0.62}
+                fade={0.13}
+                gap={0.08}
+                loop={true}
+                showNavigation={true}
+                showPagination={true}
+                label="More products from this variety"
+                className="w-full"
+                cardClassName="rounded-2xl"
+              />
+            </section>
+          )}
         </div>
 
-
-{/* ================================================
-    YOU MAY ALSO LIKE - UPDATED PRODUCT CAROUSEL
-================================================ */}
-
-{similarLoading && (
-  <section className="mt-12 sm:mt-16">
-    <h2 className="mb-6 text-2xl font-extrabold text-gray-900">
-      You may also like
-    </h2>
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-      {[0, 1, 2, 3].map((i) => (
-        <div
-          key={i}
-          className="h-[410px] animate-pulse rounded-2xl border bg-gray-100"
-        />
-      ))}
-    </div>
-  </section>
-)}
-
-{!similarLoading && similarProducts.length > 0 && (
-  <section className="mt-12 sm:mt-16" aria-labelledby="pdx-similar-title">
-    <div className="mb-6 flex items-end justify-between gap-3 sm:mb-8">
-      <div>
-        <span className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">
-          Handpicked for you
-        </span>
-        <h2
-          id="pdx-similar-title"
-          className="mt-1 text-2xl font-extrabold tracking-tight text-gray-900 sm:text-3xl"
-        >
-          You may also like
-        </h2>
-        <p className="mt-2 max-w-lg text-sm text-gray-500">
-          Discover more products selected based on your current product.
-        </p>
-        <div className="mt-3 h-1 w-16 rounded-full bg-gradient-to-r from-indigo-600 to-amber-500" />
-      </div>
-
-      <button
-        type="button"
-        onClick={() => navigate("/")}
-        className="shrink-0 text-xs font-semibold text-indigo-600 transition hover:text-indigo-800 hover:underline sm:text-sm"
-      >
-        View all products →
-      </button>
-    </div>
-
-    <CoverflowCarousel
-      slides={similarProducts.map((p) => {
-        const base = getUnitBasePrice(p);
-        const disc = getDiscountOf(p);
-        const finalPrice =
-          disc > 0 && disc < 100
-            ? Math.round(base * (1 - disc / 100) * 100) / 100
-            : base;
-        const hasOffer = disc > 0 && disc < 100 && finalPrice < base;
-        const stock = Math.max(0, Number(p.stock) || 0);
-        const tagline = [p.brand, p.material].filter(Boolean).join(" · ");
-        const offerText = hasOffer
-          ? p.discountNote
-            ? `${disc}% OFF · ${p.discountNote}`
-            : `${disc}% OFF`
-          : stock > 0
-            ? `${stock} units available`
-            : "Currently unavailable";
-
-        return {
-          id: String(p._id || p.id),
-          product: p,
-          imageUrl: getProductImages(p)[0],
-          name: p.name || "Product",
-          tagline,
-          category: p.category || "",
-          price: finalPrice,
-          originalPrice: hasOffer ? base : undefined,
-          offerText,
-          stock,
-        };
-      })}
-
-      renderSlide={(slide) => (
-        <ProductCardSugg
-          imageUrl={slide.imageUrl}
-          name={slide.name}
-          tagline={slide.tagline}
-          category={slide.category}
-          price={slide.price}
-          originalPrice={slide.originalPrice}
-          offerText={slide.offerText}
-          stock={slide.stock}
-          className="h-full w-full"
-          onViewDetails={() => openSimilarProduct(slide.product)}
-          onAddToCart={() => {
-            const p = slide.product;
-            const productId = String(p?._id || p?.id || "");
-            const availableStock = Math.max(0, Number(p?.stock) || 0);
-
-            if (!productId) {
-              toast.error("Product information is unavailable");
-              return;
-            }
-            if (availableStock <= 0) {
-              toast.error("This product is currently out of stock");
-              return;
-            }
-
-            const cartItems = Array.isArray(cart) ? cart : [];
-            const quantityAlreadyInCart = cartItems
-              .filter((item) => String(item._id || item.id) === productId)
-              .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-
-            if (quantityAlreadyInCart >= availableStock) {
-              toast.error("Available stock is already in your cart");
-              return;
-            }
-
-            const tiers = Array.isArray(p.pricing)
-              ? [...p.pricing]
-                  .map((tier) => ({
-                    minQty: Number(tier.quantity || tier.minQty || 1),
-                    price: Number(tier.price) || 0,
-                    transportCharge: Number(tier.transportCharge) || 0,
-                  }))
-                  .filter((tier) => tier.minQty > 0)
-                  .sort((a, b) => a.minQty - b.minQty)
-              : [];
-
-            const activeTier =
-              [...tiers].reverse().find((tier) => tier.minQty <= 1) ||
-              tiers[0] || {
-                minQty: 1,
-                price: Number(p.price) || Number(slide.price) || 0,
-                transportCharge: 0,
-              };
-
-            const originalPrice = Number(activeTier.price) || Number(slide.price) || 0;
-            const productDiscount = Number(p.discountPercent || p.offer || 0) || 0;
-            const itemPrice =
-              productDiscount > 0 && productDiscount < 100
-                ? Math.round(originalPrice * (1 - productDiscount / 100) * 100) / 100
-                : originalPrice;
-            const itemGstPercent = Number(p.gst) || 0;
-            const itemGstAmount = (itemPrice * itemGstPercent) / 100;
-            const itemTransportCharge = Number(activeTier.transportCharge) || 0;
-            const itemGrandTotal = itemPrice + itemGstAmount + itemTransportCharge;
-
-            addToCart({
-              ...p,
-              stock: availableStock,
-              quantity: 1,
-              price: itemPrice,
-              originalPrice,
-              discountPercent: productDiscount,
-              transportCharge: itemTransportCharge,
-              gstPercent: itemGstPercent,
-              gstAmount: itemGstAmount,
-              grandTotal: itemGrandTotal,
-              selectedOption: {
-                quantity: 1,
-                price: itemPrice,
-                transportCharge: itemTransportCharge,
-                label: "1 unit",
-              },
-            });
-
-            toast.success(`${p.name || "Product"} added to cart`);
-          }}
-        />
-      )}
-
-      getSlideKey={(slide) => slide.id}
-      cardWidth="clamp(230px, 27vw, 300px)"
-      cardHeight="430px"
-      rotate={38}
-      depth={0.48}
-      perspective={3.2}
-      falloff={0.62}
-      fade={0.13}
-      gap={0.08}
-      loop={true}
-      showNavigation={true}
-      showPagination={true}
-      label="You may also like products"
-      className="w-full"
-      cardClassName="rounded-2xl"
-    />
-  </section>
-)}
-
-      {/* =====================================================
-        FULL SCREEN IMAGE VIEWER
-    ===================================================== */}
-      {viewerOpen && (
-        <div
-          className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeImageViewer();
-          } }
-          onWheel={(e) => {
-            if (e.deltaY < 0) {
-              setZoom((prev) => Math.min(MAX_ZOOM, +(prev + 0.2).toFixed(2)));
-            } else {
-              setZoom((prev) => {
-                const next = Math.max(MIN_ZOOM, +(prev - 0.2).toFixed(2));
-                if (next === 1) setPan({ x: 0, y: 0 });
-                return next;
-              });
-            }
-          } }
-        >
-          {/* VIEWER HEADER */}
-          <div className="flex items-center justify-between px-3 sm:px-5 py-3 bg-black/50 text-white z-10">
-            <div className="flex items-center gap-2 min-w-0">
-              <Package size={18} className="text-indigo-400 flex-shrink-0" />
-              <span className="text-sm font-semibold truncate">
-                {product.name}
-              </span>
-              <span className="text-xs text-gray-400 ml-2">
-                {safeIndex + 1}/{imagesList.length}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={closeImageViewer}
-              className="p-2.5 bg-white/10 hover:bg-red-500 rounded-full transition text-white"
-              title="Close viewer (Esc)"
-            >
-              <X size={23} />
-            </button>
-          </div>
-
-          {/* IMAGE AREA */}
-          <div className="flex-1 relative overflow-hidden flex items-center justify-center select-none">
-            {imagesList.length > 1 && (
-              <button
-                type="button"
-                onClick={previousViewerImage}
-                className="absolute left-2 sm:left-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
-                title="Previous image"
-              >
-                <ChevronLeft size={28} />
-              </button>
-            )}
-
-            <img
-              src={imagesList[safeIndex]}
-              alt={`${product.name} - ${safeIndex + 1}`}
-              draggable={false}
-              onMouseDown={(e) => {
-                if (zoom <= 1) return;
-                e.preventDefault();
-                setDragging(true);
-                dragStartRef.current = { x: e.clientX, y: e.clientY };
-                panStartRef.current = { x: pan.x, y: pan.y };
-              } }
-              onMouseMove={(e) => {
-                if (!dragging) return;
-                setPan({
-                  x: panStartRef.current.x + (e.clientX - dragStartRef.current.x),
-                  y: panStartRef.current.y + (e.clientY - dragStartRef.current.y),
+        {/* =====================================================
+            FULL SCREEN IMAGE VIEWER
+        ===================================================== */}
+        {viewerOpen && (
+          <div
+            className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex flex-col"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeImageViewer();
+            }}
+            onWheel={(e) => {
+              if (e.deltaY < 0) {
+                setZoom((prev) => Math.min(MAX_ZOOM, +(prev + 0.2).toFixed(2)));
+              } else {
+                setZoom((prev) => {
+                  const next = Math.max(MIN_ZOOM, +(prev - 0.2).toFixed(2));
+                  if (next === 1) setPan({ x: 0, y: 0 });
+                  return next;
                 });
-              } }
-              onMouseUp={() => setDragging(false)}
-              onMouseLeave={() => setDragging(false)}
-              onTouchStart={(e) => {
-                if (e.touches.length === 1 && zoom > 1) {
-                  dragStartRef.current = {
-                    x: e.touches[0].clientX,
-                    y: e.touches[0].clientY,
-                  };
-                  panStartRef.current = { x: pan.x, y: pan.y };
-                }
-                if (e.touches.length === 2) {
-                  pinchStartRef.current = {
-                    distance: getTouchDistance(e.touches),
-                    zoom,
-                  };
-                }
-              } }
-              onTouchMove={(e) => {
-                if (e.touches.length === 2) {
-                  const currentDistance = getTouchDistance(e.touches);
-                  const initialDistance = pinchStartRef.current.distance;
-                  const initialZoom = pinchStartRef.current.zoom;
-                  if (initialDistance > 0) {
-                    const nextZoom = initialZoom * (currentDistance / initialDistance);
-                    setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)));
-                  }
-                }
-                if (e.touches.length === 1 && zoom > 1) {
-                  setPan({
-                    x: panStartRef.current.x +
-                      (e.touches[0].clientX - dragStartRef.current.x),
-                    y: panStartRef.current.y +
-                      (e.touches[0].clientY - dragStartRef.current.y),
-                  });
-                }
-              } }
-              onTouchEnd={() => {
-                if (zoom <= 1) setPan({ x: 0, y: 0 });
-              } }
-              className={`max-w-[95vw] max-h-[80vh] sm:max-h-[85vh] object-contain transition-transform duration-100 ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"}`}
-              style={{
-                transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
-                touchAction: "none",
-              }}
-              onError={(e) => {
-                e.target.src = "/no-image.png";
-              } } />
-
-            {imagesList.length > 1 && (
-              <button
-                type="button"
-                onClick={nextViewerImage}
-                className="absolute right-2 sm:right-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
-                title="Next image"
-              >
-                <ChevronRight size={28} />
-              </button>
-            )}
-
-            <div className="absolute top-4 right-4 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md">
-              {Math.round(zoom * 100)}%
-            </div>
-          </div>
-
-          {/* VIEWER CONTROLS */}
-          <div className="bg-black/70 border-t border-white/10 px-3 sm:px-5 py-3 sm:py-4">
-            <div className="flex items-center justify-center gap-2 sm:gap-4">
-              <button
-                type="button"
-                onClick={zoomOut}
-                disabled={zoom <= MIN_ZOOM}
-                className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
-                title="Zoom out"
-              >
-                <ZoomOut size={20} />
-              </button>
-
-              <span className="text-white text-sm font-semibold min-w-[55px] text-center">
-                {Math.round(zoom * 100)}%
-              </span>
-
-              <button
-                type="button"
-                onClick={zoomIn}
-                disabled={zoom >= MAX_ZOOM}
-                className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
-                title="Zoom in"
-              >
-                <ZoomIn size={20} />
-              </button>
-
-              <button
-                type="button"
-                onClick={resetZoom}
-                className="p-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition"
-                title="Reset zoom"
-              >
-                <RotateCcw size={20} />
-              </button>
+              }
+            }}
+          >
+            {/* VIEWER HEADER */}
+            <div className="flex items-center justify-between px-3 sm:px-5 py-3 bg-black/50 text-white z-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <Package size={18} className="text-indigo-400 flex-shrink-0" />
+                <span className="text-sm font-semibold truncate">
+                  {product.name}
+                </span>
+                <span className="text-xs text-gray-400 ml-2">
+                  {safeIndex + 1}/{imagesList.length}
+                </span>
+              </div>
 
               <button
                 type="button"
                 onClick={closeImageViewer}
-                className="p-3 bg-red-500 hover:bg-red-600 text-white rounded-xl transition"
-                title="Close image"
+                className="p-2.5 bg-white/10 hover:bg-red-500 rounded-full transition text-white"
+                title="Close viewer (Esc)"
               >
-                <X size={20} />
+                <X size={23} />
               </button>
             </div>
 
-            {imagesList.length > 1 && (
-              <div className="flex justify-center gap-2 mt-3 overflow-x-auto pb-1">
-                {imagesList.map((img, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    onClick={() => changeViewerImage(index)}
-                    className={`flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border-2 transition ${safeIndex === index
-                        ? "border-indigo-500 opacity-100"
-                        : "border-white/20 opacity-50 hover:opacity-100"}`}
-                  >
-                    <img
-                      src={img}
-                      alt={`Thumbnail ${index + 1}`}
-                      className="w-full h-full object-contain bg-white" />
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* IMAGE AREA */}
+            <div className="flex-1 relative overflow-hidden flex items-center justify-center select-none">
+              {imagesList.length > 1 && (
+                <button
+                  type="button"
+                  onClick={previousViewerImage}
+                  className="absolute left-2 sm:left-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
+                  title="Previous image"
+                >
+                  <ChevronLeft size={28} />
+                </button>
+              )}
 
-            <p className="text-center text-[10px] sm:text-xs text-gray-400 mt-2">
-              Scroll to zoom • Drag to move • Pinch on mobile • ESC to close
-            </p>
+              <img
+                src={imagesList[safeIndex]}
+                alt={`${product.name} - ${safeIndex + 1}`}
+                draggable={false}
+                onMouseDown={(e) => {
+                  if (zoom <= 1) return;
+                  e.preventDefault();
+                  setDragging(true);
+                  dragStartRef.current = { x: e.clientX, y: e.clientY };
+                  panStartRef.current = { x: pan.x, y: pan.y };
+                }}
+                onMouseMove={(e) => {
+                  if (!dragging) return;
+                  setPan({
+                    x: panStartRef.current.x + (e.clientX - dragStartRef.current.x),
+                    y: panStartRef.current.y + (e.clientY - dragStartRef.current.y),
+                  });
+                }}
+                onMouseUp={() => setDragging(false)}
+                onMouseLeave={() => setDragging(false)}
+                onTouchStart={(e) => {
+                  if (e.touches.length === 1 && zoom > 1) {
+                    dragStartRef.current = {
+                      x: e.touches[0].clientX,
+                      y: e.touches[0].clientY,
+                    };
+                    panStartRef.current = { x: pan.x, y: pan.y };
+                  }
+                  if (e.touches.length === 2) {
+                    pinchStartRef.current = {
+                      distance: getTouchDistance(e.touches),
+                      zoom,
+                    };
+                  }
+                }}
+                onTouchMove={(e) => {
+                  if (e.touches.length === 2) {
+                    const currentDistance = getTouchDistance(e.touches);
+                    const initialDistance = pinchStartRef.current.distance;
+                    const initialZoom = pinchStartRef.current.zoom;
+                    if (initialDistance > 0) {
+                      const nextZoom = initialZoom * (currentDistance / initialDistance);
+                      setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)));
+                    }
+                  }
+                  if (e.touches.length === 1 && zoom > 1) {
+                    setPan({
+                      x:
+                        panStartRef.current.x +
+                        (e.touches[0].clientX - dragStartRef.current.x),
+                      y:
+                        panStartRef.current.y +
+                        (e.touches[0].clientY - dragStartRef.current.y),
+                    });
+                  }
+                }}
+                onTouchEnd={() => {
+                  if (zoom <= 1) setPan({ x: 0, y: 0 });
+                }}
+                className={`max-w-[95vw] max-h-[80vh] sm:max-h-[85vh] object-contain transition-transform duration-100 ${
+                  zoom > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in"
+                }`}
+                style={{
+                  transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+                  touchAction: "none",
+                }}
+                onError={(e) => {
+                  e.target.src = "/no-image.png";
+                }}
+              />
+
+              {imagesList.length > 1 && (
+                <button
+                  type="button"
+                  onClick={nextViewerImage}
+                  className="absolute right-2 sm:right-5 z-20 p-2 sm:p-3 bg-white/10 hover:bg-white/25 text-white rounded-full backdrop-blur-md transition"
+                  title="Next image"
+                >
+                  <ChevronRight size={28} />
+                </button>
+              )}
+
+              <div className="absolute top-4 right-4 bg-black/60 text-white px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-md">
+                {Math.round(zoom * 100)}%
+              </div>
+            </div>
+
+            {/* VIEWER CONTROLS */}
+            <div className="bg-black/70 border-t border-white/10 px-3 sm:px-5 py-3 sm:py-4">
+              <div className="flex items-center justify-center gap-2 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={zoomOut}
+                  disabled={zoom <= MIN_ZOOM}
+                  className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
+                  title="Zoom out"
+                >
+                  <ZoomOut size={20} />
+                </button>
+
+                <span className="text-white text-sm font-semibold min-w-[55px] text-center">
+                  {Math.round(zoom * 100)}%
+                </span>
+
+                <button
+                  type="button"
+                  onClick={zoomIn}
+                  disabled={zoom >= MAX_ZOOM}
+                  className="p-3 bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white rounded-xl transition"
+                  title="Zoom in"
+                >
+                  <ZoomIn size={20} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={resetZoom}
+                  className="p-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl transition"
+                  title="Reset zoom"
+                >
+                  <RotateCcw size={20} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={closeImageViewer}
+                  className="p-3 bg-red-500 hover:bg-red-600 text-white rounded-xl transition"
+                  title="Close image"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {imagesList.length > 1 && (
+                <div className="flex justify-center gap-2 mt-3 overflow-x-auto pb-1">
+                  {imagesList.map((img, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      onClick={() => changeViewerImage(index)}
+                      className={`flex-shrink-0 w-12 h-12 sm:w-14 sm:h-14 rounded-lg overflow-hidden border-2 transition ${
+                        safeIndex === index
+                          ? "border-indigo-500 opacity-100"
+                          : "border-white/20 opacity-50 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={img}
+                        alt={`Thumbnail ${index + 1}`}
+                        className="w-full h-full object-contain bg-white"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <p className="text-center text-[10px] sm:text-xs text-gray-400 mt-2">
+                Scroll to zoom • Drag to move • Pinch on mobile • ESC to close
+              </p>
+            </div>
           </div>
-        </div>
-      )}
-    </div><style>{`
+        )}
+      </div>
+
+      <style>{`
         .pdx-hero {
           position: relative;
           width: 100%;
@@ -2069,7 +2086,6 @@ const ProductDetails = () => {
           user-select: none;
           isolation: isolate;
         }
-        /* White product-photo strip, like the supplied reference. */
         .pdx-stage::before {
           content: "";
           position: absolute;
@@ -2122,8 +2138,6 @@ const ProductDetails = () => {
         .pdx-tilt { transform-style: preserve-3d; }
 
         .pdx-shoe {
-          /* Use a real, bounded image box. The source image is scaled INSIDE
-             this box, so portrait product photos cannot extend below the hero. */
           position: absolute;
           left: 50%;
           top: 0;
@@ -2289,7 +2303,7 @@ const ProductDetails = () => {
           .animate-shimmer { animation: none; }
         }
       `}</style>
-    </div></>
+    </>
   );
 };
 
