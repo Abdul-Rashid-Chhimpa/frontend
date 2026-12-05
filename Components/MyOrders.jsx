@@ -11,9 +11,9 @@ import {
   Package,
   PackageOpen,
   PackageCheck,
-  Download,
   Trash2,
   Printer,
+  Eye,
   Boxes,
   Lock,
   FileText,
@@ -58,9 +58,6 @@ const INVOICE_PREFIX = "PLC";
 // Company home state (used for CGST+SGST vs IGST decision)
 const COMPANY_STATE = "rajasthan";
 
-// Shown on the invoice only when a product has no HSN code saved.
-const DEFAULT_HSN = ""; // empty = show "-" when product has no HSN in DB
-
 // Company logo – put file in public/
 const LOGO_SRC = "/logowithqoute.png";
 
@@ -72,6 +69,23 @@ const LOGO_SRC = "/logowithqoute.png";
 // ------------------------------------------------------
 
 const TRANSPORT_MULTIPLY_QTY = false;
+
+// ------------------------------------------------------
+// COMPANY DETAILS (printed on every invoice)
+// ------------------------------------------------------
+
+const COMPANY_DETAILS = {
+  name: "PEDWAL LIFE CREATION",
+  address: "NAGAUR-341001, RAJASTHAN",
+  email: "pedwalifecreation4u@gmail.com",
+  phone: "+91 9887663598, +91 7412945826",
+  gstin: "08AMKPA3583G1Z2",
+  bankName: "IDFC FIRST BANK",
+  accountNo: "10281392354",
+  ifscCode: "IDFB0043314",
+  bankAddress: "NAGAUR-341001 (RAJ)",
+  proprietor: "Mohammed Arif",
+};
 
 // ------------------------------------------------------
 // PAYMENT QR  (real UPI QR - PEDWAL LIFE CREATION, IDFC FIRST Bank)
@@ -107,12 +121,9 @@ const getPaymentInfo = (order) => {
   const paymentId = order?.paymentId ? String(order.paymentId) : "";
   const cfOrderId = order?.cashfreeOrderId ? String(order.cashfreeOrderId) : "";
 
-  // Some orders (manually created / updated by the admin, not placed
-  // through the online payment gateway) never get a paymentStatus or
-  // paymentId at all — but if the admin has moved the order past
-  // "Pending" to Confirmed/Shipped/Delivered, that itself only happens
-  // once the payment has been received. So a status past Pending is
-  // treated as proof of payment too, not just the gateway fields.
+  // Orders created / updated by the admin may never get a paymentStatus or
+  // paymentId — but an order moved past "Pending" to Confirmed/Shipped/
+  // Delivered only happens once payment is received, so that counts too.
   const rawStatus = normalizeStatus(order?.status);
   const statusImpliesPaid = ["Confirmed", "Shipped", "Delivered"].includes(
     rawStatus
@@ -176,6 +187,79 @@ const TearLine = () => (
     />
   </div>
 );
+
+// ======================================================
+// BILL ACTIONS  —  [ Bill 1 | Print | View ]
+// One side prints the bill, the other side opens it for viewing.
+// ======================================================
+
+const BillActions = ({
+  label,
+  tone = "amber",
+  disabled,
+  onPrint,
+  onView,
+  fullWidth = false,
+}) => {
+  const bg = tone === "steel" ? STEEL : AMBER;
+  const fg = tone === "steel" ? "#FFFFFF" : "#1A1200";
+
+  return (
+    <div
+      className={`${
+        fullWidth ? "flex w-full" : "inline-flex"
+      } items-stretch overflow-hidden rounded-xl text-sm font-semibold`}
+      style={{
+        border: `1px solid ${bg}`,
+        opacity: disabled ? 0.55 : 1,
+      }}
+    >
+      <span
+        className="flex items-center gap-2 px-3.5 py-2"
+        style={{ background: bg, color: fg }}
+      >
+        {disabled ? <Lock size={14} /> : <FileText size={15} />}
+        {label}
+      </span>
+
+      <button
+        type="button"
+        onClick={onPrint}
+        disabled={disabled}
+        title={disabled ? "Locked" : "Print / save as PDF"}
+        className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-white ${
+          fullWidth ? "flex-1 justify-center" : ""
+        }`}
+        style={{
+          background: "#FFFFFF",
+          color: INK,
+          borderLeft: `1px solid ${bg}`,
+        }}
+      >
+        <Printer size={15} />
+        Print
+      </button>
+
+      <button
+        type="button"
+        onClick={onView}
+        disabled={disabled}
+        title={disabled ? "Locked" : "View bill"}
+        className={`flex items-center gap-1.5 px-3.5 py-2 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:hover:bg-white ${
+          fullWidth ? "flex-1 justify-center" : ""
+        }`}
+        style={{
+          background: "#FFFFFF",
+          color: INK,
+          borderLeft: `1px solid ${BORDER}`,
+        }}
+      >
+        <Eye size={15} />
+        View
+      </button>
+    </div>
+  );
+};
 
 // ======================================================
 // NUMBER TO WORDS
@@ -475,6 +559,7 @@ const getCustomerMobile = (user, order) =>
   user?.phoneNumber ||
   order?.mobile ||
   order?.phone ||
+  order?.shippingAddress?.phone ||
   "N/A";
 
 // GST rate of an order item.
@@ -503,6 +588,10 @@ const readItemGstRate = (item, product, mapGst) => {
   return Number.isFinite(fromProduct) ? fromProduct : 0;
 };
 
+// HSN code of an item (real value only, never invented)
+const getItemHsn = (item) =>
+  String(item?.hsnCode || item?.productId?.hsnCode || "").trim();
+
 // ======================================================
 // TRANSPORTATION CHARGE HELPERS
 // (value is read from the database, never invented here)
@@ -523,8 +612,7 @@ const toPositiveNumber = (v) => {
 };
 
 // Reads a stored transport value from an object.
-// Returns undefined when the field was never stored
-// (so "stored as 0" and "never stored" can be told apart).
+// Returns undefined when the field was never stored.
 const readStoredTransport = (obj) => {
   if (!obj || typeof obj !== "object") {
     return undefined;
@@ -540,7 +628,6 @@ const readStoredTransport = (obj) => {
 };
 
 // Pricing tier that applies to the ordered quantity
-// (only used to LOOK UP the charge stored on that tier)
 const getPricingTierForQty = (pricing, qty) => {
   if (!Array.isArray(pricing) || pricing.length === 0) {
     return null;
@@ -564,10 +651,7 @@ const getPricingTierForQty = (pricing, qty) => {
   return chosen;
 };
 
-// Transport amount of one order line, taken from the database:
-// 1) the value saved inside the order item (what the customer was charged)
-// 2) older orders: the charge stored on the product's pricing tier
-// 3) otherwise 0
+// Transport amount of one order line, taken from the database
 const getItemTransportFromDB = (item, product) => {
   const saved = readStoredTransport(item);
 
@@ -648,7 +732,6 @@ const extractShippingFee = (order) => {
   }
 
   // Whatever is left of the paid total after items, GST and transport
-  // (GST and transport are subtracted so they are not counted as shipping)
   if (fee === 0 && order.totalAmount && order.items) {
     const itemsSum = order.items.reduce(
       (acc, item) =>
@@ -748,6 +831,887 @@ const getDeliveryNote = (order, status) => {
     default:
       return "";
   }
+};
+
+// ======================================================
+// INVOICE HTML BUILDER
+// Builds the complete bill (Bill 1 / Bill 2) as an HTML string.
+//   mode = "print" -> opens the print dialog automatically
+//   mode = "view"  -> just shows the bill (with a Print button on top)
+// ======================================================
+
+const escapeHtml = (value) =>
+  String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+const buildInvoiceHtml = ({ order, user, billCopy = 1, mode = "print" }) => {
+  const company = COMPANY_DETAILS;
+
+  const casesCount = Number(order.casesNumber) || 0;
+
+  // ------------------------------------------------
+  // DATE
+  // ------------------------------------------------
+
+  const orderDate = order.createdAt
+    ? new Date(order.createdAt).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "2-digit",
+      })
+    : "N/A";
+
+  // Cases number comes only from admin (Order.casesNumber)
+  const casesNumber = casesCount > 0 ? String(casesCount) : "";
+
+  const billLabel = billCopy === 2 ? " (Copy 2 – Parcel)" : "";
+
+  const customerState = getCustomerState(order, user);
+
+  const customerStateCode = user?.stateCode || "";
+
+  // Rajasthan => CGST + SGST, any other state => IGST
+  const isIntraState = isRajasthanState(customerState, customerStateCode);
+
+  const customerMobile = getCustomerMobile(user, order);
+
+  const invoiceNumber = order.invoiceNo || `${INVOICE_PREFIX}/00-00/0000`;
+
+  const fmt = (n) =>
+    Number(n || 0).toLocaleString("en-IN", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+
+  const cName = escapeHtml(user?.name || "Customer");
+  const cAddress = escapeHtml(user?.address || "N/A");
+  const cGstin = escapeHtml(user?.gstin || "N/A");
+  const cMobile = escapeHtml(customerMobile);
+  const cState = escapeHtml(customerState);
+  const cStateCode = escapeHtml(
+    user?.stateCode || (isIntraState ? "RJ (08)" : "N/A")
+  );
+
+  const logoUrl = /^https?:/i.test(LOGO_SRC)
+    ? LOGO_SRC
+    : `${window.location.origin}${LOGO_SRC}`;
+
+  // ------------------------------------------------
+  // ITEMS
+  // ------------------------------------------------
+
+  const itemsList = order.items || [];
+
+  // Per-product HSN from DB only; missing → "-"
+  const realHsns = [
+    ...new Set(itemsList.map((it) => getItemHsn(it)).filter(Boolean)),
+  ];
+  const hsnDisplay = realHsns.length > 0 ? realHsns.join(", ") : "-";
+
+  let itemsTableRows = "";
+
+  let totalTaxable = 0;
+  let totalCgst = 0;
+  let totalSgst = 0;
+  let totalIgst = 0;
+  let totalTransport = 0;
+
+  const shippingFee = extractShippingFee(order);
+
+  // ------------------------------------------------
+  // ITEM ROWS
+  // ------------------------------------------------
+
+  itemsList.forEach((item, i) => {
+    const unitPrice = Number(item.price || 0);
+
+    const qty = Number(item.quantity || 1);
+
+    const taxableValue = unitPrice * qty;
+
+    const gstRate = Number(item.gst || 0);
+
+    const taxAmt = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
+
+    // Transport charge of this product (stored in the database, 0.00 if none)
+    const transportAmt = getLineTransport(item);
+
+    let cgstRate = 0;
+    let sgstRate = 0;
+    let igstRate = 0;
+
+    let cgstAmt = 0;
+    let sgstAmt = 0;
+    let igstAmt = 0;
+
+    if (isIntraState) {
+      // Rajasthan: GST split equally into CGST + SGST
+      cgstRate = gstRate / 2;
+      sgstRate = gstRate / 2;
+      cgstAmt = taxAmt / 2;
+      sgstAmt = taxAmt / 2;
+    } else {
+      // Outside Rajasthan: full IGST
+      igstRate = gstRate;
+      igstAmt = taxAmt;
+    }
+
+    totalTaxable += taxableValue;
+    totalCgst += cgstAmt;
+    totalSgst += sgstAmt;
+    totalIgst += igstAmt;
+    totalTransport += transportAmt;
+
+    const lineTotal = taxableValue + taxAmt + transportAmt;
+
+    itemsTableRows += `
+      <tr>
+        <td style="text-align:center;">${i + 1}</td>
+
+        <td>${escapeHtml(
+          item.title || item.name || item.productId?.name || "Product Item"
+        )}</td>
+
+        <td style="text-align:center;">${getItemHsn(item) || "-"}</td>
+
+        <td style="text-align:center;">${qty}</td>
+
+        <td style="text-align:center;">${escapeHtml(item.unit || "PCS")}</td>
+
+        <td style="text-align:right;">${fmt(unitPrice)}</td>
+
+        <td style="text-align:right;font-weight:bold;">${fmt(taxableValue)}</td>
+
+        <td style="text-align:center;">${isIntraState ? cgstRate + "%" : "-"}</td>
+        <td style="text-align:right;">${isIntraState ? fmt(cgstAmt) : "-"}</td>
+
+        <td style="text-align:center;">${isIntraState ? sgstRate + "%" : "-"}</td>
+        <td style="text-align:right;">${isIntraState ? fmt(sgstAmt) : "-"}</td>
+
+        <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
+        <td style="text-align:right;">${!isIntraState ? fmt(igstAmt) : "-"}</td>
+
+        <td style="text-align:right;">${fmt(transportAmt)}</td>
+
+        <td style="text-align:right;font-weight:bold;">${fmt(lineTotal)}</td>
+      </tr>
+    `;
+  });
+
+  // ------------------------------------------------
+  // SHIPPING ROW
+  // ------------------------------------------------
+
+  if (shippingFee > 0) {
+    totalTaxable += shippingFee;
+
+    itemsTableRows += `
+      <tr>
+        <td style="text-align:center;">${itemsList.length + 1}</td>
+
+        <td>Delivery / Shipping Charge</td>
+
+        <td style="text-align:center;">9965</td>
+
+        <td style="text-align:center;">1</td>
+
+        <td style="text-align:center;">NOS</td>
+
+        <td style="text-align:right;">${fmt(shippingFee)}</td>
+
+        <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
+
+        <td style="text-align:center;">${isIntraState ? "0%" : "-"}</td>
+        <td style="text-align:right;">${isIntraState ? "0.00" : "-"}</td>
+
+        <td style="text-align:center;">${isIntraState ? "0%" : "-"}</td>
+        <td style="text-align:right;">${isIntraState ? "0.00" : "-"}</td>
+
+        <td style="text-align:center;">${!isIntraState ? "0%" : "-"}</td>
+        <td style="text-align:right;">${!isIntraState ? "0.00" : "-"}</td>
+
+        <td style="text-align:right;">0.00</td>
+
+        <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
+      </tr>
+    `;
+  }
+
+  // ------------------------------------------------
+  // EMPTY ROWS — always exactly 15 cells (same as the table header)
+  // ------------------------------------------------
+
+  const totalFilledRows = itemsList.length + (shippingFee > 0 ? 1 : 0);
+
+  const minRows = Math.max(10, totalFilledRows);
+
+  const emptyRow = `<tr>${"<td>&nbsp;</td>".repeat(15)}</tr>`;
+
+  for (let i = totalFilledRows; i < minRows; i++) {
+    itemsTableRows += emptyRow;
+  }
+
+  // ------------------------------------------------
+  // TOTAL
+  // ------------------------------------------------
+
+  const totalGstAmount = totalCgst + totalSgst + totalIgst;
+
+  const computedGrandTotal = totalTaxable + totalGstAmount + totalTransport;
+
+  const finalGrandTotal = Number(order.totalAmount || computedGrandTotal);
+
+  const amountInWords = numberToWords(finalGrandTotal);
+
+  const invoiceTitle = `Invoice_${invoiceNumber.replace(/\//g, "-")}${billLabel}`;
+
+  const autoPrintScript =
+    mode === "print"
+      ? `<script>
+          window.onload = function() {
+            window.print();
+          };
+        </script>`
+      : "";
+
+  const viewToolbar =
+    mode === "view"
+      ? `<div class="toolbar">
+          <button onclick="window.print()">Print / Save as PDF</button>
+        </div>`
+      : "";
+
+  // =================================================
+  // INVOICE HTML
+  // =================================================
+
+  return `
+    <!DOCTYPE html>
+
+    <html>
+
+    <head>
+
+      <meta charset="utf-8" />
+
+      <title>${invoiceTitle}</title>
+
+      <style>
+
+        * {
+          box-sizing: border-box;
+          font-family: Arial, sans-serif;
+          font-size: 11px;
+        }
+
+        body {
+          padding: 10px;
+          background: #fff;
+          color: #000;
+        }
+
+        .toolbar {
+          max-width: 950px;
+          margin: 0 auto 8px;
+          text-align: right;
+        }
+
+        .toolbar button {
+          padding: 8px 16px;
+          border: none;
+          border-radius: 8px;
+          background: #111827;
+          color: #fff;
+          font-size: 12px;
+          font-weight: bold;
+          cursor: pointer;
+        }
+
+        .invoice-container {
+          width: 100%;
+          max-width: 950px;
+          margin: 0 auto;
+          border: 2px solid #000;
+          padding: 10px;
+        }
+
+        .company-header {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          border-bottom: 2px solid #000;
+          padding-bottom: 8px;
+          margin-bottom: 5px;
+        }
+
+        .company-logo {
+          width: 70px;
+          height: 70px;
+          object-fit: contain;
+          flex-shrink: 0;
+        }
+
+        .company-info {
+          flex: 1;
+          text-align: center;
+        }
+
+        .company-name {
+          font-size: 20px;
+          font-weight: bold;
+          letter-spacing: 0.5px;
+        }
+
+        .company-sub {
+          font-size: 11px;
+          font-weight: bold;
+          margin-top: 2px;
+        }
+
+        .info-grid {
+          display: grid;
+          grid-template-columns: 1.2fr 1.2fr 1fr;
+          border: 1px solid #000;
+          margin-bottom: 5px;
+        }
+
+        .info-box {
+          padding: 5px;
+          border-right: 1px solid #000;
+        }
+
+        .info-box:last-child {
+          border-right: none;
+        }
+
+        .info-title {
+          font-weight: bold;
+          text-decoration: underline;
+          font-size: 10px;
+          margin-bottom: 4px;
+          display: block;
+          text-transform: uppercase;
+        }
+
+        .info-row {
+          display: flex;
+          margin-bottom: 2px;
+        }
+
+        .info-label {
+          width: 85px;
+          font-weight: bold;
+          flex-shrink: 0;
+        }
+
+        table.invoice-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 5px;
+        }
+
+        table.invoice-table th,
+        table.invoice-table td {
+          border: 1px solid #000;
+          padding: 4px 3px;
+          font-size: 10px;
+        }
+
+        table.invoice-table th {
+          background: #f2f2f2;
+          text-align: center;
+          font-weight: bold;
+        }
+
+        .total-row td {
+          font-weight: bold;
+          background: #fafafa;
+        }
+
+        .summary-table {
+          width: 100%;
+          border-collapse: collapse;
+          margin-bottom: 5px;
+        }
+
+        .summary-table td {
+          border: 1px solid #000;
+          padding: 4px;
+          font-size: 11px;
+        }
+
+        .footer-grid {
+          display: grid;
+          grid-template-columns: 1.5fr 1fr;
+          border: 1px solid #000;
+          margin-top: 5px;
+        }
+
+        .footer-left {
+          border-right: 1px solid #000;
+          padding: 5px;
+        }
+
+        .bank-wrap {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 10px;
+        }
+
+        .qr-box {
+          text-align: center;
+          flex-shrink: 0;
+        }
+
+        .qr-box img {
+          width: 110px;
+          height: 110px;
+          border: 1px solid #000;
+          padding: 2px;
+        }
+
+        .qr-box div {
+          font-size: 9px;
+          font-weight: bold;
+          margin-top: 2px;
+        }
+
+        .qr-box .upi-id {
+          font-size: 8px;
+          font-weight: normal;
+          max-width: 115px;
+          word-break: break-all;
+        }
+
+        .footer-right {
+          padding: 5px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+        }
+
+        @media print {
+          body {
+            padding: 0;
+          }
+
+          .toolbar {
+            display: none;
+          }
+
+          .invoice-container {
+            border: 2px solid #000;
+          }
+
+          * {
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+          }
+        }
+
+      </style>
+
+    </head>
+
+    <body>
+
+      ${viewToolbar}
+
+      <div class="invoice-container">
+
+        <!-- COMPANY -->
+
+        <div class="company-header">
+
+          <img
+            class="company-logo"
+            src="${logoUrl}"
+            alt="Pedwal Logo"
+            onerror="this.style.display='none'"
+          />
+
+          <div class="company-info">
+            <div class="company-name">${company.name}</div>
+            <div class="company-sub">${company.address}</div>
+            <div class="company-sub">
+              E-mail Address:- ${company.email}
+            </div>
+            <div class="company-sub">
+              Contact no. ${company.phone}
+            </div>
+          </div>
+
+        </div>
+
+        <!-- INFO -->
+
+        <div class="info-grid">
+
+          <div class="info-box">
+
+            <span class="info-title">INVOICE DETAILS</span>
+
+            <div class="info-row">
+              <span class="info-label">GSTIN no.</span>
+              <span>: ${company.gstin}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Name</span>
+              <span>: ${company.name}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Address</span>
+              <span>: ${company.address}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Invoice no.</span>
+              <span>: <strong>${invoiceNumber}</strong></span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Invoice Date</span>
+              <span>: ${orderDate}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">HSN Code</span>
+              <span>: ${hsnDisplay}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Cases No.</span>
+              <span>: ${casesNumber ? escapeHtml(casesNumber) : "____________"}</span>
+            </div>
+
+          </div>
+
+          <!-- BILLED TO -->
+
+          <div class="info-box">
+
+            <span class="info-title">DETAILS OF RECEIVER (BILLED TO)</span>
+
+            <div class="info-row">
+              <span class="info-label">Name</span>
+              <span>: ${cName}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Unique ID</span>
+              <span>: ${cMobile}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Address</span>
+              <span>: ${cAddress}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">State</span>
+              <span>: ${cState}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">State Code</span>
+              <span>: ${cStateCode}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">GSTIN No.</span>
+              <span>: ${cGstin}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">GST Type</span>
+              <span>: ${
+                isIntraState
+                  ? "CGST + SGST (Intra-state)"
+                  : "IGST (Inter-state)"
+              }</span>
+            </div>
+
+          </div>
+
+          <!-- SHIPPED TO -->
+
+          <div class="info-box">
+
+            <span class="info-title">DETAILS OF CONSIGNEE (SHIPPED TO)</span>
+
+            <div class="info-row">
+              <span class="info-label">Name</span>
+              <span>: ${cName}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">Address</span>
+              <span>: ${cAddress}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">State</span>
+              <span>: ${cState}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">State Code</span>
+              <span>: ${cStateCode}</span>
+            </div>
+
+            <div class="info-row">
+              <span class="info-label">GSTIN no.</span>
+              <span>: ${cGstin}</span>
+            </div>
+
+          </div>
+
+        </div>
+
+        <!-- ITEMS -->
+
+        <table class="invoice-table">
+
+          <thead>
+
+            <tr>
+              <th rowspan="2">S.R. NO.</th>
+              <th rowspan="2">Description</th>
+              <th rowspan="2">HSN Code</th>
+              <th rowspan="2">Qty.</th>
+              <th rowspan="2">Unit</th>
+              <th rowspan="2">Rs / Unit</th>
+              <th rowspan="2">Taxable Value</th>
+              <th colspan="2">CGST</th>
+              <th colspan="2">SGST</th>
+              <th colspan="2">IGST</th>
+              <th rowspan="2">Transport Charge</th>
+              <th rowspan="2">Total</th>
+            </tr>
+
+            <tr>
+              <th>Rate</th>
+              <th>Amount</th>
+
+              <th>Rate</th>
+              <th>Amount</th>
+
+              <th>Rate</th>
+              <th>Amount</th>
+            </tr>
+
+          </thead>
+
+          <tbody>
+
+            ${itemsTableRows}
+
+            <tr class="total-row">
+
+              <td colspan="6" style="text-align:right;">Total</td>
+
+              <td style="text-align:right;">${fmt(totalTaxable)}</td>
+
+              <td></td>
+              <td style="text-align:right;">${isIntraState ? fmt(totalCgst) : "-"}</td>
+
+              <td></td>
+              <td style="text-align:right;">${isIntraState ? fmt(totalSgst) : "-"}</td>
+
+              <td></td>
+              <td style="text-align:right;">${!isIntraState ? fmt(totalIgst) : "-"}</td>
+
+              <td style="text-align:right;">${fmt(totalTransport)}</td>
+
+              <td style="text-align:right;">${fmt(finalGrandTotal)}</td>
+
+            </tr>
+
+          </tbody>
+
+        </table>
+
+        <!-- SUMMARY -->
+
+        <table class="summary-table">
+
+          <tr>
+            <td style="width:200px;font-weight:bold;">
+              Total Taxable Value
+            </td>
+            <td>Rs. ${fmt(totalTaxable)}</td>
+          </tr>
+
+          ${
+            isIntraState
+              ? `
+          <tr>
+            <td style="font-weight:bold;">Total CGST</td>
+            <td>Rs. ${fmt(totalCgst)}</td>
+          </tr>
+
+          <tr>
+            <td style="font-weight:bold;">Total SGST</td>
+            <td>Rs. ${fmt(totalSgst)}</td>
+          </tr>
+          `
+              : `
+          <tr>
+            <td style="font-weight:bold;">Total IGST</td>
+            <td>Rs. ${fmt(totalIgst)}</td>
+          </tr>
+          `
+          }
+
+          <tr>
+            <td style="font-weight:bold;">Total Transportation Charge</td>
+            <td>Rs. ${fmt(totalTransport)}</td>
+          </tr>
+
+          <tr>
+            <td style="font-weight:bold;">
+              Total Invoice Value (in figure)
+            </td>
+            <td style="font-weight:bold;font-size:12px;">
+              Rs. ${fmt(finalGrandTotal)}
+            </td>
+          </tr>
+
+          <tr>
+            <td style="font-weight:bold;">
+              Total Invoice Value (in words)
+            </td>
+            <td style="font-weight:bold;font-size:11px;">
+              ${amountInWords}
+            </td>
+          </tr>
+
+        </table>
+
+        <!-- FOOTER -->
+
+        <div class="footer-grid">
+
+          <div class="footer-left">
+
+            <strong>TERMS &amp; CONDITIONS AS BELOW:-</strong>
+
+            <br />
+
+            1. Goods once sold will not be taken back.
+
+            <br />
+
+            2. 18% per month will be charged on the bill if not made within 30 days.
+
+            <br />
+
+            3. Subjected to 'RAJASTHAN' jurisdiction only.
+
+            <br />
+            <br />
+
+            <div class="bank-wrap">
+
+              <div>
+
+                <strong>BANK DETAILS :</strong>
+
+                <br />
+
+                NAME: ${company.name}
+
+                <br />
+
+                A/C NO.: ${company.accountNo}
+
+                <br />
+
+                IFSC CODE: ${company.ifscCode}
+
+                <br />
+
+                BANK: ${company.bankName}
+
+                <br />
+
+                ADDRESS: ${company.bankAddress}
+
+              </div>
+
+              <div class="qr-box">
+
+                <img src="${PAYMENT_QR_SRC}" alt="Payment QR" />
+
+                <div>SCAN TO PAY</div>
+
+                <div class="upi-id">UPI ID: ${UPI_ID}</div>
+
+                <div>IDFC FIRST Bank</div>
+
+              </div>
+
+            </div>
+
+          </div>
+
+          <div class="footer-right">
+
+            <div>
+              <strong>For: ${company.name}</strong>
+            </div>
+
+            <div style="margin-top:40px;">
+
+              Signature: ________________________
+
+              <br />
+
+              Name: ${company.proprietor}
+
+              <br />
+
+              Status: PROPRIETOR
+
+              <br />
+
+              Date: ${orderDate}
+
+            </div>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      ${autoPrintScript}
+
+    </body>
+
+    </html>
+  `;
+};
+
+// Opens the bill in a new tab (print dialog or plain view)
+const openInvoiceWindow = ({ order, user, billCopy = 1, mode = "print" }) => {
+  const printWindow = window.open("", "_blank");
+
+  if (!printWindow) {
+    toast.error("Popup blocked! Please allow popups to view/print the invoice.");
+    return false;
+  }
+
+  printWindow.document.write(buildInvoiceHtml({ order, user, billCopy, mode }));
+
+  printWindow.document.close();
+
+  return true;
 };
 
 // ======================================================
@@ -973,32 +1937,6 @@ const MyOrders = () => {
   const firstFetchDoneRef = useRef(false);
 
   const user = JSON.parse(localStorage.getItem("user")) || {};
-
-  // ====================================================
-  // COMPANY DETAILS
-  // ====================================================
-
-  const companyDetails = {
-    name: "PEDWAL LIFE CREATION",
-
-    address: "NAGAUR-341001, RAJASTHAN",
-
-    email: "pedwalifecreation4u@gmail.com",
-
-    phone: "+91 9887663598, +91 7412945826",
-
-    gstin: "08AMKPA3583G1Z2",
-
-    bankName: "IDFC FIRST BANK",
-
-    accountNo: "10281392354",
-
-    ifscCode: "IDFB0043314",
-
-    bankAddress: "NAGAUR-341001 (RAJ)",
-
-    proprietor: "Mohammed Arif",
-  };
 
   // ====================================================
   // PAYMENT SUCCESS BANNER (one-time)
@@ -1311,867 +2249,35 @@ const MyOrders = () => {
   };
 
   // ====================================================
-  // INVOICE
+  // INVOICE  (mode: "print" | "view")
+  //   Bill 1 -> available as soon as the payment is successful
+  //   Bill 2 -> available only after the admin updates cases / parcels
   // ====================================================
 
-  const handleDownloadInvoice = (order, billCopy = 1) => {
+  const handleInvoice = (order, billCopy = 1, mode = "print") => {
     const payment = getPaymentInfo(order);
     const rawStatus = normalizeStatus(order.status);
 
-    // Same promotion as the status badge: a paid order that the admin
-    // hasn't manually confirmed yet is treated as Confirmed, so the
-    // unlock check here matches what the button on screen shows.
-    const normalizedStatus =
-      payment.isPaid && rawStatus === "Pending" ? "Confirmed" : rawStatus;
+    // Payment successful (or admin already moved the order forward)
+    const isBillUnlocked =
+      payment.isPaid ||
+      ["Confirmed", "Shipped", "Delivered"].includes(rawStatus);
 
-    // Bill 1: unlocks after admin confirms the order
-    const isStatusUnlocked = ["Confirmed", "Shipped", "Delivered"].includes(
-      normalizedStatus
-    );
-
-    // Bill 2 (duplicate with cases): unlocks only after admin sets casesNumber
     const casesCount = Number(order.casesNumber) || 0;
-    const isCasesUnlocked = casesCount > 0;
 
-    if (billCopy === 1 && !isStatusUnlocked) {
-      toast.error("Invoice will unlock once the admin confirms your order!");
+    if (!isBillUnlocked) {
+      toast.error("Bill will be available once your payment is successful.");
       return;
     }
 
-    if (billCopy === 2 && !isCasesUnlocked) {
+    if (billCopy === 2 && casesCount <= 0) {
       toast.error(
-        "Parcel bill is locked. It will unlock when admin updates the cases / parcel number."
+        "Bill 2 will be available when the admin updates your parcel / cases number."
       );
       return;
     }
 
-    if (billCopy === 2 && !isStatusUnlocked) {
-      toast.error("Order is not confirmed yet.");
-      return;
-    }
-
-    const printWindow = window.open("", "_blank");
-
-    if (!printWindow) {
-      toast.error(
-        "Popup blocked! Please allow popups to view/download invoice."
-      );
-
-      return;
-    }
-
-    // ------------------------------------------------
-    // DATE
-    // ------------------------------------------------
-
-    const orderDate = order.createdAt
-      ? new Date(order.createdAt).toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "2-digit",
-        })
-      : "N/A";
-
-    // Cases number comes only from admin (Order.casesNumber)
-    const casesNumber = casesCount > 0 ? String(casesCount) : "";
-
-    const billLabel = billCopy === 2 ? " (Copy 2 – Parcel)" : "";
-
-    const escapeHtml = (value) =>
-      String(value)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-
-    const customerState = getCustomerState(order, user);
-
-    const customerStateCode = user?.stateCode || "";
-
-    // Rajasthan => CGST + SGST, any other state => IGST
-    const isIntraState = isRajasthanState(customerState, customerStateCode);
-
-    const customerMobile = getCustomerMobile(user, order);
-
-    const invoiceNumber =
-      order.invoiceNo || `${INVOICE_PREFIX}/00-00/0000`;
-
-    const fmt = (n) =>
-      Number(n || 0).toLocaleString("en-IN", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      });
-
-    // ------------------------------------------------
-    // ITEMS
-    // ------------------------------------------------
-
-    const itemsList = order.items || [];
-
-    // Per-product HSN from DB only; missing → "-"
-    const hsnCodes = itemsList.map(
-      (it) => (it.hsnCode || it.productId?.hsnCode || "").trim() || "-"
-    );
-    const realHsns = [...new Set(hsnCodes.filter((h) => h && h !== "-"))];
-    const hsnDisplay = realHsns.length > 0 ? realHsns.join(", ") : "-";
-
-    let itemsTableRows = "";
-
-    let totalTaxable = 0;
-    let totalCgst = 0;
-    let totalSgst = 0;
-    let totalIgst = 0;
-    let totalTransport = 0;
-
-    const shippingFee = extractShippingFee(order);
-
-    // ------------------------------------------------
-    // ITEM ROWS
-    // ------------------------------------------------
-
-    itemsList.forEach((item, i) => {
-      const unitPrice = Number(item.price || 0);
-
-      const qty = Number(item.quantity || 1);
-
-      const taxableValue = unitPrice * qty;
-
-      const gstRate = Number(item.gst || 0);
-
-      const taxAmt = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
-
-      // Transport charge of this product (stored in the database, 0.00 if none)
-      const transportAmt = getLineTransport(item);
-
-      let cgstRate = 0;
-      let sgstRate = 0;
-      let igstRate = 0;
-
-      let cgstAmt = 0;
-      let sgstAmt = 0;
-      let igstAmt = 0;
-
-      if (isIntraState) {
-        // Rajasthan: GST split equally into CGST + SGST
-        cgstRate = gstRate / 2;
-        sgstRate = gstRate / 2;
-        cgstAmt = taxAmt / 2;
-        sgstAmt = taxAmt / 2;
-      } else {
-        // Outside Rajasthan: full IGST
-        igstRate = gstRate;
-        igstAmt = taxAmt;
-      }
-
-      totalTaxable += taxableValue;
-      totalCgst += cgstAmt;
-      totalSgst += sgstAmt;
-      totalIgst += igstAmt;
-      totalTransport += transportAmt;
-
-      const lineTotal = taxableValue + taxAmt + transportAmt;
-
-      itemsTableRows += `
-        <tr>
-          <td style="text-align:center;">${i + 1}</td>
-
-          <td>${escapeHtml(
-            item.title || item.name || item.productId?.name || "Product Item"
-          )}</td>
-
-          <td style="text-align:center;">${
-            (item.hsnCode || item.productId?.hsnCode || "").trim() || "-"
-          }</td>
-
-          <td style="text-align:center;">${qty}</td>
-
-          <td style="text-align:center;">${item.unit || "PCS"}</td>
-
-          <td style="text-align:right;">${fmt(unitPrice)}</td>
-
-          <td style="text-align:right;font-weight:bold;">${fmt(taxableValue)}</td>
-
-          <td style="text-align:center;">${isIntraState ? cgstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? fmt(cgstAmt) : "-"}</td>
-
-          <td style="text-align:center;">${isIntraState ? sgstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? fmt(sgstAmt) : "-"}</td>
-
-          <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
-          <td style="text-align:right;">${!isIntraState ? fmt(igstAmt) : "-"}</td>
-
-          <td style="text-align:right;">${fmt(transportAmt)}</td>
-
-          <td style="text-align:right;font-weight:bold;">${fmt(lineTotal)}</td>
-        </tr>
-      `;
-    });
-
-    // ------------------------------------------------
-    // SHIPPING ROW
-    // ------------------------------------------------
-
-    let rowCounter = itemsList.length + 1;
-
-    if (shippingFee > 0) {
-      totalTaxable += shippingFee;
-
-      itemsTableRows += `
-        <tr>
-          <td style="text-align:center;">${rowCounter}</td>
-
-          <td>Delivery / Shipping Charge</td>
-
-          <td style="text-align:center;">9965</td>
-
-          <td style="text-align:center;">1</td>
-
-          <td style="text-align:center;">NOS</td>
-
-          <td style="text-align:right;">${fmt(shippingFee)}</td>
-
-          <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
-
-          <td style="text-align:center;">${isIntraState ? "0%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? "0.00" : "-"}</td>
-
-          <td style="text-align:center;">${isIntraState ? "0%" : "-"}</td>
-          <td style="text-align:right;">${isIntraState ? "0.00" : "-"}</td>
-
-          <td style="text-align:center;">${!isIntraState ? "0%" : "-"}</td>
-          <td style="text-align:right;">${!isIntraState ? "0.00" : "-"}</td>
-
-          <td style="text-align:right;">0.00</td>
-
-          <td style="text-align:right;font-weight:bold;">${fmt(shippingFee)}</td>
-        </tr>
-      `;
-
-      rowCounter++;
-    }
-
-    // ------------------------------------------------
-    // EMPTY ROWS
-    // ------------------------------------------------
-
-    const totalFilledRows = itemsList.length + (shippingFee > 0 ? 1 : 0);
-
-    const minRows = Math.max(10, totalFilledRows);
-
-    for (let i = totalFilledRows; i < minRows; i++) {
-      itemsTableRows += `
-        <tr>
-          <td>&nbsp;</td>
-          <td></td><td></td><td></td><td></td><td></td><td></td>
-          <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
-        </tr>
-      `;
-    }
-
-    // ------------------------------------------------
-    // TOTAL
-    // ------------------------------------------------
-
-    const totalGstAmount = totalCgst + totalSgst + totalIgst;
-
-    const computedGrandTotal = totalTaxable + totalGstAmount + totalTransport;
-
-    const finalGrandTotal = Number(order.totalAmount || computedGrandTotal);
-
-    const amountInWords = numberToWords(finalGrandTotal);
-
-    const invoiceTitle = `Invoice_${invoiceNumber.replace(/\//g, "-")}${billLabel}`;
-
-    // =================================================
-    // INVOICE HTML
-    // =================================================
-
-    const htmlContent = `
-      <!DOCTYPE html>
-
-      <html>
-
-      <head>
-
-        <title>${invoiceTitle}</title>
-
-        <style>
-
-          * {
-            box-sizing: border-box;
-            font-family: Arial, sans-serif;
-            font-size: 11px;
-          }
-
-          body {
-            padding: 10px;
-            background: #fff;
-            color: #000;
-          }
-
-          .invoice-container {
-            width: 100%;
-            max-width: 950px;
-            margin: 0 auto;
-            border: 2px solid #000;
-            padding: 10px;
-          }
-
-          .company-header {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            border-bottom: 2px solid #000;
-            padding-bottom: 8px;
-            margin-bottom: 5px;
-          }
-
-          .company-logo {
-            width: 70px;
-            height: 70px;
-            object-fit: contain;
-            flex-shrink: 0;
-          }
-
-          .company-info {
-            flex: 1;
-            text-align: center;
-          }
-
-          .company-name {
-            font-size: 20px;
-            font-weight: bold;
-            letter-spacing: 0.5px;
-          }
-
-          .company-sub {
-            font-size: 11px;
-            font-weight: bold;
-            margin-top: 2px;
-          }
-
-          .info-grid {
-            display: grid;
-            grid-template-columns: 1.2fr 1.2fr 1fr;
-            border: 1px solid #000;
-            margin-bottom: 5px;
-          }
-
-          .info-box {
-            padding: 5px;
-            border-right: 1px solid #000;
-          }
-
-          .info-box:last-child {
-            border-right: none;
-          }
-
-          .info-title {
-            font-weight: bold;
-            text-decoration: underline;
-            font-size: 10px;
-            margin-bottom: 4px;
-            display: block;
-            text-transform: uppercase;
-          }
-
-          .info-row {
-            display: flex;
-            margin-bottom: 2px;
-          }
-
-          .info-label {
-            width: 85px;
-            font-weight: bold;
-            flex-shrink: 0;
-          }
-
-          table.invoice-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 5px;
-          }
-
-          table.invoice-table th,
-          table.invoice-table td {
-            border: 1px solid #000;
-            padding: 4px 3px;
-            font-size: 10px;
-          }
-
-          table.invoice-table th {
-            background: #f2f2f2;
-            text-align: center;
-            font-weight: bold;
-          }
-
-          .total-row td {
-            font-weight: bold;
-            background: #fafafa;
-          }
-
-          .summary-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 5px;
-          }
-
-          .summary-table td {
-            border: 1px solid #000;
-            padding: 4px;
-            font-size: 11px;
-          }
-
-          .footer-grid {
-            display: grid;
-            grid-template-columns: 1.5fr 1fr;
-            border: 1px solid #000;
-            margin-top: 5px;
-          }
-
-          .footer-left {
-            border-right: 1px solid #000;
-            padding: 5px;
-          }
-
-          .bank-wrap {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 10px;
-          }
-
-          .qr-box {
-            text-align: center;
-            flex-shrink: 0;
-          }
-
-          .qr-box img {
-            width: 110px;
-            height: 110px;
-            border: 1px solid #000;
-            padding: 2px;
-          }
-
-          .qr-box div {
-            font-size: 9px;
-            font-weight: bold;
-            margin-top: 2px;
-          }
-
-          .qr-box .upi-id {
-            font-size: 8px;
-            font-weight: normal;
-            max-width: 115px;
-            word-break: break-all;
-          }
-
-          .footer-right {
-            padding: 5px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-          }
-
-          @media print {
-            body {
-              padding: 0;
-            }
-
-            .invoice-container {
-              border: 2px solid #000;
-            }
-          }
-
-        </style>
-
-      </head>
-
-      <body>
-
-        <div class="invoice-container">
-
-          <!-- COMPANY -->
-
-          <div class="company-header">
-
-            <img
-              class="company-logo"
-              src="${LOGO_SRC}"
-              alt="Pedwal Logo"
-              onerror="this.style.display='none'"
-            />
-
-            <div class="company-info">
-              <div class="company-name">${companyDetails.name}</div>
-              <div class="company-sub">${companyDetails.address}</div>
-              <div class="company-sub">
-                E-mail Address:- ${companyDetails.email}
-              </div>
-              <div class="company-sub">
-                Contact no. ${companyDetails.phone}
-              </div>
-            </div>
-
-          </div>
-
-          <!-- INFO -->
-
-          <div class="info-grid">
-
-            <div class="info-box">
-
-              <span class="info-title">INVOICE DETAILS</span>
-
-              <div class="info-row">
-                <span class="info-label">GSTIN no.</span>
-                <span>: ${companyDetails.gstin}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Name</span>
-                <span>: ${companyDetails.name}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Address</span>
-                <span>: ${companyDetails.address}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Invoice no.</span>
-                <span>: <strong>${invoiceNumber}</strong></span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Invoice Date</span>
-                <span>: ${orderDate}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">HSN Code</span>
-                <span>: ${hsnDisplay}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Cases No.</span>
-                <span>: ${casesNumber ? escapeHtml(casesNumber) : "____________"}</span>
-              </div>
-
-            </div>
-
-            <!-- BILLED TO -->
-
-            <div class="info-box">
-
-              <span class="info-title">DETAILS OF RECEIVER (BILLED TO)</span>
-
-              <div class="info-row">
-                <span class="info-label">Name</span>
-                <span>: ${user?.name || "Customer"}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Unique ID</span>
-                <span>: ${customerMobile}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Address</span>
-                <span>: ${user?.address || "N/A"}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">State</span>
-                <span>: ${customerState}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">State Code</span>
-                <span>: ${user?.stateCode || (isIntraState ? "RJ (08)" : "N/A")}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">GSTIN No.</span>
-                <span>: ${user?.gstin || "N/A"}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">GST Type</span>
-                <span>: ${
-                  isIntraState
-                    ? "CGST + SGST (Intra-state)"
-                    : "IGST (Inter-state)"
-                }</span>
-              </div>
-
-            </div>
-
-            <!-- SHIPPED TO -->
-
-            <div class="info-box">
-
-              <span class="info-title">DETAILS OF CONSIGNEE (SHIPPED TO)</span>
-
-              <div class="info-row">
-                <span class="info-label">Name</span>
-                <span>: ${user?.name || "Customer"}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">Address</span>
-                <span>: ${user?.address || "N/A"}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">State</span>
-                <span>: ${customerState}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">State Code</span>
-                <span>: ${user?.stateCode || (isIntraState ? "RJ (08)" : "N/A")}</span>
-              </div>
-
-              <div class="info-row">
-                <span class="info-label">GSTIN no.</span>
-                <span>: ${user?.gstin || "N/A"}</span>
-              </div>
-
-            </div>
-
-          </div>
-
-          <!-- ITEMS -->
-
-          <table class="invoice-table">
-
-            <thead>
-
-              <tr>
-                <th rowspan="2">S.R. NO.</th>
-                <th rowspan="2">Description</th>
-                <th rowspan="2">HSN Code</th>
-                <th rowspan="2">Qty.</th>
-                <th rowspan="2">Unit</th>
-                <th rowspan="2">Rs / Unit</th>
-                <th rowspan="2">Taxable Value</th>
-                <th colspan="2">CGST</th>
-                <th colspan="2">SGST</th>
-                <th colspan="2">IGST</th>
-                <th rowspan="2">Transport Charge</th>
-                <th rowspan="2">Total</th>
-              </tr>
-
-              <tr>
-                <th>Rate</th>
-                <th>Amount</th>
-
-                <th>Rate</th>
-                <th>Amount</th>
-
-                <th>Rate</th>
-                <th>Amount</th>
-              </tr>
-
-            </thead>
-
-            <tbody>
-
-              ${itemsTableRows}
-
-              <tr class="total-row">
-
-                <td colspan="6" style="text-align:right;">Total</td>
-
-                <td style="text-align:right;">${fmt(totalTaxable)}</td>
-
-                <td></td>
-                <td style="text-align:right;">${isIntraState ? fmt(totalCgst) : "-"}</td>
-
-                <td></td>
-                <td style="text-align:right;">${isIntraState ? fmt(totalSgst) : "-"}</td>
-
-                <td></td>
-                <td style="text-align:right;">${!isIntraState ? fmt(totalIgst) : "-"}</td>
-
-                <td style="text-align:right;">${fmt(totalTransport)}</td>
-
-                <td style="text-align:right;">${fmt(finalGrandTotal)}</td>
-
-              </tr>
-
-            </tbody>
-
-          </table>
-
-          <!-- SUMMARY -->
-
-          <table class="summary-table">
-
-            <tr>
-              <td style="width:200px;font-weight:bold;">
-                Total Taxable Value
-              </td>
-              <td>Rs. ${fmt(totalTaxable)}</td>
-            </tr>
-
-            ${
-              isIntraState
-                ? `
-            <tr>
-              <td style="font-weight:bold;">Total CGST</td>
-              <td>Rs. ${fmt(totalCgst)}</td>
-            </tr>
-
-            <tr>
-              <td style="font-weight:bold;">Total SGST</td>
-              <td>Rs. ${fmt(totalSgst)}</td>
-            </tr>
-            `
-                : `
-            <tr>
-              <td style="font-weight:bold;">Total IGST</td>
-              <td>Rs. ${fmt(totalIgst)}</td>
-            </tr>
-            `
-            }
-
-            <tr>
-              <td style="font-weight:bold;">Total Transportation Charge</td>
-              <td>Rs. ${fmt(totalTransport)}</td>
-            </tr>
-
-            <tr>
-              <td style="font-weight:bold;">
-                Total Invoice Value (in figure)
-              </td>
-              <td style="font-weight:bold;font-size:12px;">
-                Rs. ${fmt(finalGrandTotal)}
-              </td>
-            </tr>
-
-            <tr>
-              <td style="font-weight:bold;">
-                Total Invoice Value (in words)
-              </td>
-              <td style="font-weight:bold;font-size:11px;">
-                ${amountInWords}
-              </td>
-            </tr>
-
-          </table>
-
-          <!-- FOOTER -->
-
-          <div class="footer-grid">
-
-            <div class="footer-left">
-
-              <strong>TERMS & CONDITIONS AS BELOW:-</strong>
-
-              <br />
-
-              1. Goods once sold will not be taken back.
-
-              <br />
-
-              2. 18% per month will be charged on the bill if not made within 30 days.
-
-              <br />
-
-              3. Subjected to 'RAJASTHAN' jurisdiction only.
-
-              <br />
-              <br />
-
-              <div class="bank-wrap">
-
-                <div>
-
-                  <strong>BANK DETAILS :</strong>
-
-                  <br />
-
-                  NAME: ${companyDetails.name}
-
-                  <br />
-
-                  A/C NO.: ${companyDetails.accountNo}
-
-                  <br />
-
-                  IFSC CODE: ${companyDetails.ifscCode}
-
-                  <br />
-
-                  BANK: ${companyDetails.bankName}
-
-                  <br />
-
-                  ADDRESS: ${companyDetails.bankAddress}
-
-                </div>
-
-                <div class="qr-box">
-
-                  <img src="${PAYMENT_QR_SRC}" alt="Payment QR" />
-
-                  <div>SCAN TO PAY</div>
-
-                  <div class="upi-id">UPI ID: ${UPI_ID}</div>
-
-                  <div>IDFC FIRST Bank</div>
-
-                </div>
-
-              </div>
-
-            </div>
-
-            <div class="footer-right">
-
-              <div>
-                <strong>For: ${companyDetails.name}</strong>
-              </div>
-
-              <div style="margin-top:40px;">
-
-                Signature: ________________________
-
-                <br />
-
-                Name: ${companyDetails.proprietor}
-
-                <br />
-
-                Status: PROPRIETOR
-
-                <br />
-
-                Date: ${orderDate}
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <script>
-          window.onload = function() {
-            window.print();
-          };
-        </script>
-
-      </body>
-
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-
-    printWindow.document.close();
+    openInvoiceWindow({ order, user, billCopy, mode });
   };
 
   // ====================================================
@@ -2318,7 +2424,8 @@ const MyOrders = () => {
                   : ""}
                 {bannerOrder
                   ? ` – ${inr(getOrderBreakdown(bannerOrder).total)} paid.`
-                  : "."}
+                  : "."}{" "}
+                Your bill is ready below.
               </p>
             </div>
 
@@ -2412,12 +2519,8 @@ const MyOrders = () => {
               const rawStatus = normalizeStatus(order.status);
 
               // If the payment has gone through but the admin hasn't
-              // manually clicked "Confirmed" on this order yet, show it
-              // as Confirmed instead of stuck on "Pending" — to a
-              // customer, "Pending" reads as "my payment hasn't gone
-              // through", which is wrong once it has. Orders that are
-              // genuinely unpaid never reach this screen (isOrderVisible
-              // filters those out), so this only promotes paid orders.
+              // manually clicked "Confirmed" yet, show it as Confirmed
+              // instead of "Pending" (which reads as "payment not done").
               const displayStatus =
                 payment.isPaid && rawStatus === "Pending"
                   ? "Confirmed"
@@ -2425,11 +2528,14 @@ const MyOrders = () => {
 
               const statusStyle = getStatusStyle(displayStatus);
 
-              const isUnlocked = ["Confirmed", "Shipped", "Delivered"].includes(
-                displayStatus
-              );
+              // Bill 1: unlocked as soon as the payment is successful
+              const isBillUnlocked =
+                payment.isPaid ||
+                ["Confirmed", "Shipped", "Delivered"].includes(displayStatus);
 
               const casesCount = Number(order.casesNumber) || 0;
+
+              // Bill 2: shown only after the admin updates cases / parcels
               const isCasesUnlocked = casesCount > 0;
 
               const breakdown = getOrderBreakdown(order);
@@ -2655,12 +2761,7 @@ const MyOrders = () => {
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         {order.items?.map((item, index) => {
-                          const itemHsn =
-                            (
-                              item.hsnCode ||
-                              item.productId?.hsnCode ||
-                              ""
-                            ).trim() || "-";
+                          const itemHsn = getItemHsn(item) || "-";
 
                           const lineTransport = getLineTransport(item);
 
@@ -3061,59 +3162,28 @@ const MyOrders = () => {
                         </div>
                       )}
 
-                      {/* ACTIONS */}
+                      {/* ACTIONS
+                          Bill 1 -> opens as soon as the payment is successful
+                          Bill 2 -> appears only after the admin updates the parcel / cases
+                          Each bill has two sides: Print  |  View */}
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {/* BILL 1 – unlocks on admin order confirm */}
-                        <button
-                          onClick={() => handleDownloadInvoice(order, 1)}
-                          disabled={!isUnlocked}
-                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
-                          style={{
-                            background: AMBER,
-                            color: "#1A1200",
-                          }}
-                          title={
-                            isUnlocked
-                              ? "Download / print invoice"
-                              : "Unlocks when admin confirms order"
-                          }
-                        >
-                          {!isUnlocked ? (
-                            <Lock size={14} />
-                          ) : (
-                            <Download size={15} />
-                          )}
-                          Bill 1
-                        </button>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <BillActions
+                          label="Bill 1"
+                          tone="amber"
+                          disabled={!isBillUnlocked}
+                          onPrint={() => handleInvoice(order, 1, "print")}
+                          onView={() => handleInvoice(order, 1, "view")}
+                        />
 
-                        {/* BILL 2 – unlocks only when admin sets cases number */}
-                        <button
-                          onClick={() => handleDownloadInvoice(order, 2)}
-                          disabled={!isUnlocked || !isCasesUnlocked}
-                          className="flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-sm transition disabled:opacity-50 disabled:cursor-not-allowed"
-                          style={{
-                            background: isCasesUnlocked ? STEEL : SURFACE_MUTED,
-                            color: isCasesUnlocked ? "#FFFFFF" : MUTED,
-                          }}
-                          title={
-                            isCasesUnlocked
-                              ? "Parcel copy – same details + cases number"
-                              : "Locked until admin updates cases / parcel number"
-                          }
-                        >
-                          {!isCasesUnlocked ? (
-                            <Lock size={14} />
-                          ) : (
-                            <Printer size={15} />
-                          )}
-                          Bill 2
-                          {!isCasesUnlocked && (
-                            <span className="text-[10px] font-bold opacity-80">
-                              LOCKED
-                            </span>
-                          )}
-                        </button>
+                        {isBillUnlocked && isCasesUnlocked && (
+                          <BillActions
+                            label="Bill 2"
+                            tone="steel"
+                            onPrint={() => handleInvoice(order, 2, "print")}
+                            onView={() => handleInvoice(order, 2, "view")}
+                          />
+                        )}
                       </div>
                     </div>
                   </div>
