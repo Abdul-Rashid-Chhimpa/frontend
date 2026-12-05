@@ -107,7 +107,19 @@ const getPaymentInfo = (order) => {
   const paymentId = order?.paymentId ? String(order.paymentId) : "";
   const cfOrderId = order?.cashfreeOrderId ? String(order.cashfreeOrderId) : "";
 
-  const isPaid = PAID_VALUES.includes(ps) || Boolean(paymentId);
+  // Some orders (manually created / updated by the admin, not placed
+  // through the online payment gateway) never get a paymentStatus or
+  // paymentId at all — but if the admin has moved the order past
+  // "Pending" to Confirmed/Shipped/Delivered, that itself only happens
+  // once the payment has been received. So a status past Pending is
+  // treated as proof of payment too, not just the gateway fields.
+  const rawStatus = normalizeStatus(order?.status);
+  const statusImpliesPaid = ["Confirmed", "Shipped", "Delivered"].includes(
+    rawStatus
+  );
+
+  const isPaid =
+    PAID_VALUES.includes(ps) || Boolean(paymentId) || statusImpliesPaid;
 
   return {
     isPaid,
