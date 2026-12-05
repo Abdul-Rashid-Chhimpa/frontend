@@ -74,6 +74,57 @@ const buildInvoiceNumberMap = (allOrders) => {
 };
 
 // ======================================================
+// STATE / GST TYPE HELPERS (same logic as the customer MyOrders invoice)
+// ======================================================
+// Company home state (used for CGST+SGST vs IGST decision)
+const COMPANY_STATE = "rajasthan";
+
+const getCustomerState = (order) =>
+  String(
+    order?.shippingAddress?.state ||
+      order?.state ||
+      order?.user?.state ||
+      "Rajasthan"
+  ).trim();
+
+// Rajasthan (company state) => CGST + SGST. Any other state => IGST.
+const isRajasthanState = (stateName, stateCode) => {
+  const s = String(stateName || "").trim().toLowerCase();
+  const c = String(stateCode || "").trim().toLowerCase();
+  return (
+    s === COMPANY_STATE ||
+    s.includes(COMPANY_STATE) ||
+    s === "rj" ||
+    c === "rj" ||
+    c === "08" ||
+    c.includes("(08)")
+  );
+};
+
+// GST rate of an order item. Checks every field name orders have used
+// over time (gst, gstRate, gstPercent, gstPercentage, taxRate) before
+// falling back to the live product record. This is the fix for GST
+// silently showing as 0% when a field name didn't match.
+const readItemGstRate = (item, product, mapGst) => {
+  const fromItem = [
+    item?.gst,
+    item?.gstRate,
+    item?.gstPercent,
+    item?.gstPercentage,
+    item?.taxRate,
+  ]
+    .map(Number)
+    .find((n) => Number.isFinite(n) && n > 0);
+
+  if (fromItem) return fromItem;
+
+  if (mapGst !== undefined && Number.isFinite(Number(mapGst))) return Number(mapGst);
+
+  const fromProduct = Number(product?.gst);
+  return Number.isFinite(fromProduct) ? fromProduct : 0;
+};
+
+// ======================================================
 // TRANSPORT CHARGE (read from the database, never calculated here)
 // ======================================================
 // The value is used exactly as stored. No multiplying by quantity.
@@ -175,8 +226,9 @@ const AdminBills = () => {
     ifscCode: "IDFB0043314",
     bankAddress: "NAGAUR-341001 (RAJ)",
     proprietor: "Mohammed Arif",
-    // TODO: apna sahi UPI ID yahan daalein
-    upiId: "pedwalifecreation4u@idfcfirst",
+    // Matched to the real UPI ID already used on the customer invoice (MyOrders.jsx)
+    // — this was previously a different, mistyped ID ("@idfcfirst" vs "@idfcbank").
+    upiId: "pedwallifecreation4u@idfcbank",
   };
 
   // ====================================================
@@ -218,22 +270,15 @@ const AdminBills = () => {
         const updatedItems = itemsList.map((item) => {
           const pId = String(item.productId?._id || item.productId || item.id || item._id || "");
 
-          // ---- GST ----
-          let dynamicGst = 0;
-          if (item.gst !== undefined && item.gst !== null && Number(item.gst) >= 0) {
-            dynamicGst = Number(item.gst);
-          } else if (pId && gstMap[pId] !== undefined) {
-            dynamicGst = gstMap[pId];
-          } else if (
-            item.productId &&
-            typeof item.productId === "object" &&
-            item.productId.gst !== undefined
-          ) {
-            dynamicGst = Number(item.productId.gst);
-          }
+          const populatedProduct =
+            item.productId && typeof item.productId === "object" ? item.productId : null;
+          const product = productMap[pId] || populatedProduct;
+
+          // ---- GST (checks every field name orders have used, not just "gst") ----
+          const dynamicGst = readItemGstRate(item, product, gstMap[pId]);
 
           // ---- TRANSPORT (value stored in the database, used as-is) ----
-          const transportLine = getItemTransportFromDB(item, productMap[pId]);
+          const transportLine = getItemTransportFromDB(item, product);
 
           return { ...item, gst: dynamicGst, transportLine };
         });
@@ -417,48 +462,79 @@ const AdminBills = () => {
       Number(order.casesNumber) > 0 ? String(order.casesNumber) : "_______________";
 
     const money = (n) =>
-      `Rs. ${Number(n).toLocaleString("en-IN", {
+      `Rs. ${Number(n || 0).toLocaleString("en-IN", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       })}`;
 
+    // Rajasthan customer => CGST + SGST split. Any other state => full IGST.
+    const customerState = getCustomerState(order);
+    const customerStateCode = order?.user?.stateCode || order?.stateCode || "";
+    const isIntraState = isRajasthanState(customerState, customerStateCode);
+
     let itemsTableRows = "";
-    let calculatedItemsTotal = 0;
+    let calculatedItemsTotal = 0; // taxable value (price x qty), summed
     let calculatedTotalGstAmount = 0;
     let totalTransport = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
 
     itemsList.forEach((item, i) => {
       const unitPrice = Number(item.price || 0);
       const qty = Number(item.quantity || item.qty || 1);
-      const lineTotal = unitPrice * qty;
-      const itemGstRate = Number(item.gst || 0);
-      const totalTaxAmt = itemGstRate > 0 ? (lineTotal * itemGstRate) / 100 : 0;
+      const taxableValue = unitPrice * qty;
+      const gstRate = Number(item.gst || 0);
+      const taxAmt = gstRate > 0 ? (taxableValue * gstRate) / 100 : 0;
 
       // Transport charge exactly as stored in the database (0 if none)
       const lineTransport = Number(item.transportLine || 0);
 
-      calculatedItemsTotal += lineTotal;
-      calculatedTotalGstAmount += totalTaxAmt;
+      let cgstRate = 0;
+      let sgstRate = 0;
+      let igstRate = 0;
+      let cgstAmt = 0;
+      let sgstAmt = 0;
+      let igstAmt = 0;
+
+      if (isIntraState) {
+        // Rajasthan: GST split equally into CGST + SGST
+        cgstRate = gstRate / 2;
+        sgstRate = gstRate / 2;
+        cgstAmt = taxAmt / 2;
+        sgstAmt = taxAmt / 2;
+      } else {
+        // Outside Rajasthan: full IGST
+        igstRate = gstRate;
+        igstAmt = taxAmt;
+      }
+
+      calculatedItemsTotal += taxableValue;
+      calculatedTotalGstAmount += taxAmt;
       totalTransport += lineTransport;
+      totalCgst += cgstAmt;
+      totalSgst += sgstAmt;
+      totalIgst += igstAmt;
+
+      const lineTotal = taxableValue + taxAmt + lineTransport;
 
       itemsTableRows += `
         <tr>
           <td style="text-align:center;">${i + 1}</td>
           <td>${item.title || item.name || item.productId?.name || "Product Item"}</td>
-          <td style="text-align:center;">${item.hsnCode || item.productId?.hsnCode || "8203"}</td>
+          <td style="text-align:center;">${(item.hsnCode || item.productId?.hsnCode || "").trim() || "-"}</td>
           <td style="text-align:center;">${qty}</td>
           <td style="text-align:center;">${item.unit || "PCS"}</td>
-          <td style="text-align:right;">Rs. ${unitPrice.toFixed(2)}</td>
-          <td style="text-align:right;font-weight:bold;">${money(lineTotal)}</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">${item.discount || "-"}</td>
-          <td style="text-align:center;font-weight:bold;">${itemGstRate}%</td>
-          <td style="text-align:right;font-weight:bold;">Rs. ${totalTaxAmt.toFixed(2)}</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:center;">-</td>
-          <td style="text-align:right;font-weight:bold;">${money(lineTransport)}</td>
+          <td style="text-align:right;">${unitPrice.toFixed(2)}</td>
+          <td style="text-align:right;font-weight:bold;">${taxableValue.toFixed(2)}</td>
+          <td style="text-align:center;">${isIntraState ? cgstRate + "%" : "-"}</td>
+          <td style="text-align:right;">${isIntraState ? cgstAmt.toFixed(2) : "-"}</td>
+          <td style="text-align:center;">${isIntraState ? sgstRate + "%" : "-"}</td>
+          <td style="text-align:right;">${isIntraState ? sgstAmt.toFixed(2) : "-"}</td>
+          <td style="text-align:center;">${!isIntraState ? igstRate + "%" : "-"}</td>
+          <td style="text-align:right;">${!isIntraState ? igstAmt.toFixed(2) : "-"}</td>
+          <td style="text-align:right;">${lineTransport.toFixed(2)}</td>
+          <td style="text-align:right;font-weight:bold;">${lineTotal.toFixed(2)}</td>
         </tr>
       `;
     });
@@ -469,24 +545,31 @@ const AdminBills = () => {
       itemsTableRows += `
         <tr>
           <td>&nbsp;</td>
-          <td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td><td></td>
+          <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
         </tr>
       `;
     }
 
-    // Transport total: sum of the stored line charges (Rs. 0.00 when none)
-    const transportChargeDisplay = money(totalTransport);
+    // ------------------------------------------------
+    // GRAND TOTAL — always the amount actually paid.
+    // The item/GST/transport math is still shown for the breakdown,
+    // but the figure the customer is held to is order.totalAmount
+    // (what the payment gateway actually charged), with the computed
+    // sum used only as a fallback for very old orders that never
+    // stored totalAmount. This is the fix for the bill not matching
+    // the real payment.
+    // ------------------------------------------------
+    const computedGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + totalTransport;
+    const finalGrandTotal = Number(order.totalAmount || order.totalPrice || computedGrandTotal);
 
-    // Grand total = items + GST + stored transport (matches the rows)
-    const finalGrandTotal = calculatedItemsTotal + calculatedTotalGstAmount + totalTransport;
     const amountInWords = numberToWords(finalGrandTotal);
 
     const customerName = order.customerName || order.user?.name || "Customer";
     const customerAddress = order.shippingAddress?.address || order.user?.address || "N/A";
-    const customerState = order.shippingAddress?.state || order.user?.state || "Rajasthan";
     const customerGstin = order.gstin || order.user?.gstin || "N/A";
 
-    // Payment QR code (UPI deep link) — amount pre-filled
+    // Payment QR code (UPI deep link) — amount pre-filled with the real paid total
     const upiString = `upi://pay?pa=${encodeURIComponent(
       companyDetails.upiId
     )}&pn=${encodeURIComponent(companyDetails.name)}&am=${finalGrandTotal.toFixed(
@@ -504,7 +587,7 @@ const AdminBills = () => {
       <style>
         * { box-sizing: border-box; font-family: Arial, sans-serif; font-size: 11px; }
         body { padding: 10px; background: #fff; color: #000; }
-        .invoice-container { width: 100%; max-width: 900px; margin: 0 auto; border: 2px solid #000; padding: 10px; }
+        .invoice-container { width: 100%; max-width: 950px; margin: 0 auto; border: 2px solid #000; padding: 10px; }
         .company-header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 5px; margin-bottom: 5px; }
         .company-name { font-size: 20px; font-weight: bold; letter-spacing: 0.5px; }
         .company-sub { font-size: 11px; font-weight: bold; margin-top: 2px; }
@@ -517,7 +600,7 @@ const AdminBills = () => {
         table.invoice-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
         table.invoice-table th, table.invoice-table td { border: 1px solid #000; padding: 4px 3px; font-size: 10px; }
         table.invoice-table th { background: #f2f2f2; text-align: center; font-weight: bold; }
-        .total-row td { font-weight: bold; }
+        .total-row td { font-weight: bold; background: #fafafa; }
         .summary-table { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
         .summary-table td { border: 1px solid #000; padding: 4px; font-size: 11px; }
         .footer-grid { display: grid; grid-template-columns: 1.4fr 0.9fr 1fr; border: 1px solid #000; margin-top: 5px; }
@@ -555,6 +638,7 @@ const AdminBills = () => {
             <div class="info-row"><span class="info-label">Address</span><span>: ${customerAddress}</span></div>
             <div class="info-row"><span class="info-label">State</span><span>: ${customerState}</span></div>
             <div class="info-row"><span class="info-label">GSTIN No.</span><span>: ${customerGstin}</span></div>
+            <div class="info-row"><span class="info-label">GST Type</span><span>: ${isIntraState ? "CGST + SGST" : "IGST"}</span></div>
           </div>
           <div class="info-box">
             <span class="info-title">DETAILS OF CONSIGNEE (SHIPPED TO)</span>
@@ -573,32 +657,33 @@ const AdminBills = () => {
               <th rowspan="2">HSN Code</th>
               <th rowspan="2">Qty.</th>
               <th rowspan="2">Unit</th>
-              <th rowspan="2">Rs/ Unit</th>
-              <th rowspan="2">Total</th>
+              <th rowspan="2">Rs / Unit</th>
               <th rowspan="2">Taxable Value</th>
-              <th rowspan="2">Discount</th>
-              <th colspan="2">GST</th>
-              <th colspan="2">CGST / SGST</th>
+              <th colspan="2">CGST</th>
+              <th colspan="2">SGST</th>
               <th colspan="2">IGST</th>
               <th rowspan="2">Transport Charge</th>
+              <th rowspan="2">Total</th>
             </tr>
             <tr>
-              <th>Rate</th><th>Amount</th><th>CGST</th><th>SGST</th><th>Rate</th><th>Amount</th>
+              <th>Rate</th><th>Amount</th>
+              <th>Rate</th><th>Amount</th>
+              <th>Rate</th><th>Amount</th>
             </tr>
           </thead>
           <tbody>
             ${itemsTableRows}
             <tr class="total-row">
               <td colspan="6" style="text-align:right;">Total</td>
-              <td style="text-align:right;">${money(finalGrandTotal)}</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:right;">Rs. ${calculatedTotalGstAmount.toFixed(2)}</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:center;">-</td>
-              <td style="text-align:right;font-weight:bold;">${transportChargeDisplay}</td>
+              <td style="text-align:right;">${calculatedItemsTotal.toFixed(2)}</td>
+              <td></td>
+              <td style="text-align:right;">${isIntraState ? totalCgst.toFixed(2) : "-"}</td>
+              <td></td>
+              <td style="text-align:right;">${isIntraState ? totalSgst.toFixed(2) : "-"}</td>
+              <td></td>
+              <td style="text-align:right;">${!isIntraState ? totalIgst.toFixed(2) : "-"}</td>
+              <td style="text-align:right;">${totalTransport.toFixed(2)}</td>
+              <td style="text-align:right;">${finalGrandTotal.toFixed(2)}</td>
             </tr>
           </tbody>
         </table>
@@ -608,13 +693,28 @@ const AdminBills = () => {
             <td style="width:200px;font-weight:bold;">Total Taxable Value</td>
             <td style="font-weight:bold;">${money(calculatedItemsTotal)}</td>
           </tr>
+          ${
+            isIntraState
+              ? `
           <tr>
-            <td style="font-weight:bold;">Total GST Amount</td>
-            <td style="font-weight:bold;">Rs. ${calculatedTotalGstAmount.toFixed(2)}</td>
+            <td style="font-weight:bold;">Total CGST</td>
+            <td style="font-weight:bold;">${money(totalCgst)}</td>
           </tr>
           <tr>
+            <td style="font-weight:bold;">Total SGST</td>
+            <td style="font-weight:bold;">${money(totalSgst)}</td>
+          </tr>
+          `
+              : `
+          <tr>
+            <td style="font-weight:bold;">Total IGST</td>
+            <td style="font-weight:bold;">${money(totalIgst)}</td>
+          </tr>
+          `
+          }
+          <tr>
             <td style="font-weight:bold;">Total Transportation Charge</td>
-            <td style="font-weight:bold;">${transportChargeDisplay}</td>
+            <td style="font-weight:bold;">${money(totalTransport)}</td>
           </tr>
           <tr>
             <td style="font-weight:bold;">Total Invoice Value (in figure)</td>
