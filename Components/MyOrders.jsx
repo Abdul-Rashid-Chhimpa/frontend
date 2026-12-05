@@ -19,6 +19,7 @@ import {
   FileText,
   X,
   BadgeCheck,
+  Info,
 } from "lucide-react";
 
 // ======================================================
@@ -260,6 +261,75 @@ const BillActions = ({
     </div>
   );
 };
+
+// ======================================================
+// BILL DOWNLOAD NOTE
+// Small note shown under the Bill 1 / Bill 2 buttons.
+//   Bill 1 -> download after the payment is successful
+//   Bill 2 -> download after the parcel / cases is updated
+// ======================================================
+
+const BillDownloadNote = ({ bill1Ready, bill2Ready }) => (
+  <div
+    className="flex items-start gap-2.5 rounded-lg p-3"
+    style={{
+      background: STEEL_TINT,
+      border: `1px solid ${BORDER}`,
+    }}
+  >
+    <Info
+      size={15}
+      className="mt-0.5 flex-shrink-0"
+      style={{ color: STEEL }}
+    />
+
+    <div className="flex flex-col gap-1.5 text-xs" style={{ color: MUTED }}>
+      <p className="font-semibold" style={{ color: STEEL }}>
+        Note: Download your bills
+      </p>
+
+      <p className="flex flex-wrap items-center gap-1.5">
+        <span style={{ color: INK, fontWeight: 600 }}>Bill 1:</span>
+        Download it once your payment is successful.
+        {bill1Ready && (
+          <span
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold"
+            style={{ background: PAID_TINT, color: PAID_GREEN }}
+          >
+            <CheckCircle2 size={10} />
+            Ready
+          </span>
+        )}
+      </p>
+
+      <p className="flex flex-wrap items-center gap-1.5">
+        <span style={{ color: INK, fontWeight: 600 }}>Bill 2:</span>
+        Download it once your parcel details are updated.
+        {bill2Ready ? (
+          <span
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold"
+            style={{ background: PAID_TINT, color: PAID_GREEN }}
+          >
+            <CheckCircle2 size={10} />
+            Ready
+          </span>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-semibold"
+            style={{
+              background: SURFACE_MUTED,
+              color: MUTED,
+              border: `1px solid ${BORDER}`,
+            }}
+          >
+            <Lock size={10} />
+            Waiting for parcel update
+          </span>
+        )}
+      </p>
+    </div>
+  </div>
+);
 
 // ======================================================
 // NUMBER TO WORDS
@@ -2250,8 +2320,8 @@ const MyOrders = () => {
 
   // ====================================================
   // INVOICE  (mode: "print" | "view")
-  //   Bill 1 -> available as soon as the payment is successful
-  //   Bill 2 -> available only after the admin updates cases / parcels
+  //   Bill 1 -> download after the payment is successful
+  //   Bill 2 -> download after the admin updates the parcel / cases
   // ====================================================
 
   const handleInvoice = (order, billCopy = 1, mode = "print") => {
@@ -2266,13 +2336,13 @@ const MyOrders = () => {
     const casesCount = Number(order.casesNumber) || 0;
 
     if (!isBillUnlocked) {
-      toast.error("Bill will be available once your payment is successful.");
+      toast.error("Bill 1 can be downloaded once your payment is successful.");
       return;
     }
 
     if (billCopy === 2 && casesCount <= 0) {
       toast.error(
-        "Bill 2 will be available when the admin updates your parcel / cases number."
+        "Bill 2 can be downloaded once your parcel details are updated."
       );
       return;
     }
@@ -2425,7 +2495,7 @@ const MyOrders = () => {
                 {bannerOrder
                   ? ` – ${inr(getOrderBreakdown(bannerOrder).total)} paid.`
                   : "."}{" "}
-                Your bill is ready below.
+                Your Bill 1 is ready to download below.
               </p>
             </div>
 
@@ -2535,8 +2605,10 @@ const MyOrders = () => {
 
               const casesCount = Number(order.casesNumber) || 0;
 
-              // Bill 2: shown only after the admin updates cases / parcels
+              // Bill 2: unlocked only after the admin updates cases / parcels
               const isCasesUnlocked = casesCount > 0;
+
+              const isBill2Ready = isBillUnlocked && isCasesUnlocked;
 
               const breakdown = getOrderBreakdown(order);
 
@@ -3162,9 +3234,18 @@ const MyOrders = () => {
                         </div>
                       )}
 
+                      {/* BILL DOWNLOAD NOTE
+                          Bill 1 -> download after the payment is successful
+                          Bill 2 -> download after the parcel / cases is updated */}
+
+                      <BillDownloadNote
+                        bill1Ready={isBillUnlocked}
+                        bill2Ready={isBill2Ready}
+                      />
+
                       {/* ACTIONS
-                          Bill 1 -> opens as soon as the payment is successful
-                          Bill 2 -> appears only after the admin updates the parcel / cases
+                          Bill 1 -> unlocked as soon as the payment is successful
+                          Bill 2 -> always visible, unlocked after the admin updates the parcel / cases
                           Each bill has two sides: Print  |  View */}
 
                       <div className="flex items-center gap-3 flex-wrap">
@@ -3176,14 +3257,13 @@ const MyOrders = () => {
                           onView={() => handleInvoice(order, 1, "view")}
                         />
 
-                        {isBillUnlocked && isCasesUnlocked && (
-                          <BillActions
-                            label="Bill 2"
-                            tone="steel"
-                            onPrint={() => handleInvoice(order, 2, "print")}
-                            onView={() => handleInvoice(order, 2, "view")}
-                          />
-                        )}
+                        <BillActions
+                          label="Bill 2"
+                          tone="steel"
+                          disabled={!isBill2Ready}
+                          onPrint={() => handleInvoice(order, 2, "print")}
+                          onView={() => handleInvoice(order, 2, "view")}
+                        />
                       </div>
                     </div>
                   </div>
