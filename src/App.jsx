@@ -22,17 +22,17 @@ import Product3DShowcase from "../Components/Product3DShowcase";
 import CartProvider from "../Components/Context";
 import { Toaster } from "react-hot-toast";
 
-import AdminOrders from "../Components/AdminOrderPage";
+// MERGED: AdminOrders (AdminOrderPage) + AdminBills + AdminBiltyUpload
+// are now ONE page — AdminOrderManager — so only one import/route is needed.
+import AdminOrderManager from "../Components/AdminOrderManager";
 import Varieties from "../Components/Varieties";
 import Adminuser from "../Components/Adminuser";
 import AdminSettings from "../Components/AdminSettings";
 import AdminCategories from "../Components/AdminCategories";
 import AdminAnalytics from "../Components/AdminAnalytics";
-import AdminBills from "../Components/AdminBills";
 import AdminBannerManager from "../Components/AdminBannerManager";
 import Admin3DProductUploader from "../Components/Admin3DProductUploader"; // ✅ Imported 3D & 360 Product Studio Uploader
 import AdminPayments from "../Components/AdminPayments"; // adjust the path
-import AdminBiltyUpload from "../Components/AdminBiltyUpload";
 
 import ProtectedRoute from "../Components/ProtectedRoute";
 import NotFound from "../Components/NotFound";
@@ -131,14 +131,18 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          {/* MERGED PAGE: orders + bills/GST invoices + transport bilty,
+              all in one admin screen now. */}
           <Route
             path="/admin/orders"
             element={
               <ProtectedRoute adminOnly>
-                <AdminOrders />
+                <AdminOrderManager />
               </ProtectedRoute>
             }
           />
+
           <Route
             path="/admin/users"
             element={
@@ -172,14 +176,6 @@ function App() {
             }
           />
           <Route
-            path="/admin/bills"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminBills />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="/admin/banners"
             element={
               <ProtectedRoute adminOnly>
@@ -203,14 +199,6 @@ function App() {
             element={
               <ProtectedRoute adminOnly>
                 <AdminPayments />
-              </ProtectedRoute>
-            }
-          />
-            <Route
-            path="/admin/adminbilty"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminBiltyUpload />
               </ProtectedRoute>
             }
           />
