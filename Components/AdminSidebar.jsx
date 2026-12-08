@@ -58,6 +58,10 @@ const FONTS_URL =
 
 // Har card ke 4 muted tones (upar-light corner se neeche-deep corner tak)
 // + us card ki apni glow color. Index menus ke order se match karta hai.
+// NOTE: "Transport Bilty" aur "Bills & Invoices" ke themes (pehle index 7 aur 9)
+// ab kisi menu item se match nahi karte kyunki wo 2 entries merge ho gayi hain —
+// unused reh gaye hain, koi error nahi aayega ("% length" se cycle hota hai),
+// bas thoda extra/unused data hai. Chaho to inhe hata bhi sakte ho.
 const CARD_THEMES = [
   { tones: ["#b3cde0", "#7fa7c8", "#5384ad", "#3f6d94"], glow: "#7fa7c8" }, // Dashboard Overview
   { tones: ["#f0d58a", "#e5b85a", "#cf9535", "#b5791f"], glow: "#e5b85a" }, // Hero Banners
@@ -65,10 +69,10 @@ const CARD_THEMES = [
   { tones: ["#dfc463", "#cbb96b", "#adb77c", "#b7c98c"], glow: "#cbb96b" }, // Add Product
   { tones: ["#a9c0ee", "#7c9be0", "#5a79c9", "#435fa8"], glow: "#7c9be0" }, // Inventory
   { tones: ["#cdb7ea", "#a98ad6", "#8664bd", "#6c4da0"], glow: "#a98ad6" }, // Update Products
-  { tones: ["#a9dcc4", "#6fc2a0", "#3f9f7b", "#2d7f61"], glow: "#6fc2a0" }, // Orders
-  { tones: ["#9fd8e6", "#66bacf", "#3f96ad", "#2c7487"], glow: "#66bacf" }, // Transport Bilty
+  { tones: ["#a9dcc4", "#6fc2a0", "#3f9f7b", "#2d7f61"], glow: "#6fc2a0" }, // Orders, Bills & Bilty
+  { tones: ["#9fd8e6", "#66bacf", "#3f96ad", "#2c7487"], glow: "#66bacf" }, // (unused — was Transport Bilty)
   { tones: ["#c5e3a5", "#9ccf72", "#75b64a", "#5c9a36"], glow: "#9ccf72" }, // Payments
-  { tones: ["#f2b6cf", "#e788b0", "#d15f90", "#b34876"], glow: "#e788b0" }, // Bills
+  { tones: ["#f2b6cf", "#e788b0", "#d15f90", "#b34876"], glow: "#e788b0" }, // (unused — was Bills)
   { tones: ["#9edbd8", "#61bfbc", "#3a9e9d", "#2b7f80"], glow: "#61bfbc" }, // Users
   { tones: ["#4b201b", "#6b2c20", "#903e24", "#b5572e"], glow: "#903e24" }, // Categories
   { tones: ["#b4b8f0", "#8a90e0", "#656ccb", "#4c52ab"], glow: "#8a90e0" }, // Analytics
@@ -830,20 +834,14 @@ const AdminDashboard = () => {
         accent: "text-purple-400 border-purple-500/25 bg-purple-500/10",
       },
       {
-        title: "Customer Orders",
-        subtitle: "Track, process & fulfill orders",
+        // MERGED: "Customer Orders" + "Transport Bilty" + "Bills & Invoices"
+        // now all live on this one page (AdminOrderManager).
+        title: "Orders, Bills & Bilty",
+        subtitle: "Track orders, print GST bills & manage transport bilty",
         path: "/admin/orders",
         icon: <ShoppingBag size={19} />,
-        badge: "Sales",
+        badge: "Orders",
         accent: "text-emerald-400 border-emerald-500/25 bg-emerald-500/10",
-      },
-      {
-        title: "Transport Bilty",
-        subtitle: "Upload & manage bilty slips",
-        path: "/admin/adminbilty",
-        icon: <Truck size={19} />,
-        badge: "Bilty",
-        accent: "text-cyan-400 border-cyan-500/25 bg-cyan-500/10",
       },
       {
         title: "Payments",
@@ -852,14 +850,6 @@ const AdminDashboard = () => {
         icon: <CreditCard size={19} />,
         badge: "Payments",
         accent: "text-lime-400 border-lime-500/25 bg-lime-500/10",
-      },
-      {
-        title: "Bills & Invoices",
-        subtitle: "Financial records & tax receipts",
-        path: "/admin/bills",
-        icon: <ReceiptText size={19} />,
-        badge: "Finance",
-        accent: "text-pink-400 border-pink-500/25 bg-pink-500/10",
       },
       {
         title: "User Management",
@@ -1145,8 +1135,9 @@ const AdminDashboard = () => {
               {isDark ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
+            {/* Was "/admin/bills" — bills now live on /admin/orders (merged page) */}
             <Link
-              to="/admin/bills"
+              to="/admin/orders"
               className={`hidden sm:inline-flex p-2 rounded-lg border transition ${
                 isDark
                   ? "border-white/10 text-slate-300 hover:bg-white/10"
