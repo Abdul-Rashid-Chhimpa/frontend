@@ -101,6 +101,14 @@ const PAYMENT_QR_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
 )}`;
 
 // ======================================================
+// NUMBER HELPERS
+// ======================================================
+
+// Round to 2 decimals (paise) only – never to a whole rupee
+// Example: 4.68 stays 4.68 (it is NOT turned into 5)
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// ======================================================
 // PAYMENT HELPERS
 // ======================================================
 
@@ -333,6 +341,7 @@ const BillDownloadNote = ({ bill1Ready, bill2Ready }) => (
 
 // ======================================================
 // NUMBER TO WORDS
+// Supports paise:  4.68  ->  "Rupees Four and Sixty Eight Paise Only"
 // ======================================================
 
 const numberToWords = (num) => {
@@ -425,7 +434,16 @@ const numberToWords = (num) => {
     return str;
   };
 
-  return `Rupees ${inWords(Math.floor(num)).trim()} Only`;
+  // Rupees and paise are converted separately (paise are kept, not rounded off)
+  const exact = round2(num);
+  const rupees = Math.floor(exact);
+  const paise = Math.round((exact - rupees) * 100);
+
+  const rupeeWords = rupees > 0 ? inWords(rupees).trim() : "Zero";
+
+  return paise > 0
+    ? `Rupees ${rupeeWords} and ${inWords(paise).trim()} Paise Only`
+    : `Rupees ${rupeeWords} Only`;
 };
 
 // ======================================================
@@ -765,13 +783,15 @@ const getLineTransport = (item) => {
 const getOrderTransport = (order) =>
   (order?.items || []).reduce((sum, it) => sum + getLineTransport(it), 0);
 
-// Total GST of an order
+// Total GST of an order (kept with paise, never rounded to whole rupees)
 const getOrderGstTotal = (order) =>
-  (order?.items || []).reduce((acc, it) => {
-    const taxable = Number(it.price || 0) * Number(it.quantity || 1);
-    const rate = Number(it.gst || 0);
-    return acc + (rate > 0 ? (taxable * rate) / 100 : 0);
-  }, 0);
+  round2(
+    (order?.items || []).reduce((acc, it) => {
+      const taxable = Number(it.price || 0) * Number(it.quantity || 1);
+      const rate = Number(it.gst || 0);
+      return acc + (rate > 0 ? (taxable * rate) / 100 : 0);
+    }, 0)
+  );
 
 // ======================================================
 // SHIPPING FEE
@@ -801,7 +821,7 @@ const extractShippingFee = (order) => {
     });
   }
 
-  // Whatever is left of the paid total after items, GST and transport
+  // Whatever is left of the paid total after items, GST, transport (and discount)
   if (fee === 0 && order.totalAmount && order.items) {
     const itemsSum = order.items.reduce(
       (acc, item) =>
@@ -809,11 +829,17 @@ const extractShippingFee = (order) => {
       0
     );
 
-    const diff =
+    const discount = Number(
+      order.discountAmount ?? order.discount ?? order.couponDiscount ?? 0
+    );
+
+    const diff = round2(
       Number(order.totalAmount) -
-      itemsSum -
-      getOrderGstTotal(order) -
-      getOrderTransport(order);
+        itemsSum -
+        getOrderGstTotal(order) -
+        getOrderTransport(order) +
+        discount
+    );
 
     // Ignore rounding differences of less than 1 rupee
     if (diff >= 1) {
@@ -821,7 +847,7 @@ const extractShippingFee = (order) => {
     }
   }
 
-  return fee;
+  return round2(fee);
 };
 
 // ======================================================
@@ -831,30 +857,32 @@ const extractShippingFee = (order) => {
 const getOrderBreakdown = (order) => {
   const items = order.items || [];
 
-  const subtotal = items.reduce(
-    (acc, it) => acc + Number(it.price || 0) * Number(it.quantity || 1),
-    0
+  const subtotal = round2(
+    items.reduce(
+      (acc, it) => acc + Number(it.price || 0) * Number(it.quantity || 1),
+      0
+    )
   );
 
   const gstTotal = getOrderGstTotal(order);
 
   const shipping = extractShippingFee(order);
-  const transport = getOrderTransport(order);
+  const transport = round2(getOrderTransport(order));
 
-  const discount = Number(
-    order.discountAmount ?? order.discount ?? order.couponDiscount ?? 0
+  const discount = round2(
+    Number(order.discountAmount ?? order.discount ?? order.couponDiscount ?? 0)
   );
 
-  const total = Number(
-    order.totalAmount || subtotal + gstTotal + shipping + transport - discount
-  );
+  // Exact total (paise kept) – NOT the backend's possibly rounded totalAmount
+  const total = round2(subtotal + gstTotal + shipping + transport - discount);
 
   return { subtotal, gstTotal, shipping, transport, discount, total };
 };
 
+// Always shows 2 decimals:  4.68 -> ₹4.68   |   5 -> ₹5.00
 const inr = (n) =>
   `₹${Number(n || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
@@ -1131,7 +1159,8 @@ const buildInvoiceHtml = ({ order, user, billCopy = 1, mode = "print" }) => {
 
   const computedGrandTotal = totalTaxable + totalGstAmount + totalTransport;
 
-  const finalGrandTotal = Number(order.totalAmount || computedGrandTotal);
+  // Exact amount with paise (e.g. 4.68) – no rounding to whole rupees
+  const finalGrandTotal = round2(computedGrandTotal);
 
   const amountInWords = numberToWords(finalGrandTotal);
 
@@ -2925,10 +2954,10 @@ const MyOrders = () => {
                                       color: MUTED,
                                     }}
                                   >
-                                    Qty {item.quantity} · ₹{item.price}/unit
+                                    Qty {item.quantity} · {inr(item.price)}/unit
                                   </span>
 
-                                  {/* Transportation charge from the database (₹0 if none) */}
+                                  {/* Transportation charge from the database (₹0.00 if none) */}
                                   <span
                                     className="w-fit inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs"
                                     style={{
