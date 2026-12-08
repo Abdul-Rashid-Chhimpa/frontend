@@ -40,6 +40,19 @@ const STEEL_TINT = "#EAF0F3";
 const isValidEmail = (value) =>
   /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || "").trim());
 
+// Keep currency values to paise (2 decimal places); never round to whole rupees.
+const roundMoney = (value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.round((number + Number.EPSILON) * 100) / 100;
+};
+
+const formatINR = (value) =>
+  `₹${roundMoney(value).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
 const ShoppingCart = () => {
   const navigate = useNavigate();
   const { cart, clearCart, increaseQty, decreaseQty, removeFromCart } =
@@ -82,6 +95,38 @@ const ShoppingCart = () => {
       item.images?.[0] ||
       "https://via.placeholder.com/200?text=No+Image"
     );
+  };
+
+  // ProductDetails may save the GST rate as gstPercent instead of gst.
+  // Support both shapes so GST is not silently displayed as zero.
+  const getGstRate = (item) => {
+    const candidates = [
+      item.gst,
+      item.gstPercent,
+      item.selectedOption?.gst,
+      item.selectedOption?.gstPercent,
+    ];
+
+    for (const value of candidates) {
+      if (value !== undefined && value !== null && value !== "") {
+        const rate = Number(value);
+        if (Number.isFinite(rate) && rate > 0) return rate;
+      }
+    }
+
+    // Fallback for older cart entries that stored the GST amount but not its rate.
+    const base = Number(item.price || 0) * Number(item.quantity || 1);
+    const storedGstAmount = Number(item.gstAmount);
+    if (base > 0 && Number.isFinite(storedGstAmount) && storedGstAmount > 0) {
+      return (storedGstAmount / base) * 100;
+    }
+
+    return 0;
+  };
+
+  const getItemGstAmount = (item) => {
+    const base = Number(item.price || 0) * Number(item.quantity || 1);
+    return roundMoney((base * getGstRate(item)) / 100);
   };
 
   // ======================================================
@@ -147,28 +192,25 @@ const ShoppingCart = () => {
   }, [cart]);
 
   const subTotal = useMemo(() => {
-    return cart.reduce((total, item) => {
-      const price = Number(item.price || 0);
-      const qty = Number(item.quantity || 1);
-      return total + price * qty;
-    }, 0);
+    return roundMoney(
+      cart.reduce((total, item) => {
+        const price = Number(item.price || 0);
+        const qty = Number(item.quantity || 1);
+        return total + price * qty;
+      }, 0)
+    );
   }, [cart]);
 
   const gst = useMemo(() => {
-    return cart.reduce((totalGst, item) => {
-      const price = Number(item.price || 0);
-      const qty = Number(item.quantity || 1);
-      const gstRate =
-        item.gst !== undefined && item.gst !== "" && Number(item.gst) > 0
-          ? Number(item.gst)
-          : 0;
-      const itemSubtotal = price * qty;
-      return totalGst + (itemSubtotal * gstRate) / 100;
-    }, 0);
+    return roundMoney(
+      cart.reduce((totalGst, item) => totalGst + getItemGstAmount(item), 0)
+    );
   }, [cart]);
 
   const transportTotal = useMemo(() => {
-    return cart.reduce((total, item) => total + getTransportCharge(item), 0);
+    return roundMoney(
+      cart.reduce((total, item) => total + getTransportCharge(item), 0)
+    );
   }, [cart]);
 
   const transportItemsCount = useMemo(
@@ -177,7 +219,7 @@ const ShoppingCart = () => {
   );
 
   const grandTotal = useMemo(
-    () => Math.round(subTotal + gst + transportTotal),
+    () => roundMoney(subTotal + gst + transportTotal),
     [subTotal, gst, transportTotal]
   );
 
@@ -393,12 +435,11 @@ const ShoppingCart = () => {
         shippingAddress,
         status: "Confirmed",
         items: cart.map((item) => {
-          const gstRate =
-            item.gst !== undefined && item.gst !== "" && Number(item.gst) > 0
-              ? Number(item.gst)
-              : 0;
-          const lineTotal = Number(item.price || 0) * Number(item.quantity || 1);
-          const itemGst = (lineTotal * gstRate) / 100;
+          const gstRate = getGstRate(item);
+          const lineTotal = roundMoney(
+            Number(item.price || 0) * Number(item.quantity || 1)
+          );
+          const itemGst = roundMoney((lineTotal * gstRate) / 100);
 
           return {
             id: String(getItemId(item)),
@@ -409,7 +450,7 @@ const ShoppingCart = () => {
             price: Number(item.price || 0),
             quantity: Number(item.quantity || 1),
             gstRate,
-            gstAmount: Math.round(itemGst),
+            gstAmount: itemGst,
             lineTotal,
             transportCharge: getTransportCharge(item),
             selectedOption: item.selectedOption || null,
@@ -418,9 +459,9 @@ const ShoppingCart = () => {
         }),
         totalItems,
         subTotal,
-        gst: Math.round(gst),
-        transportCharge: Math.round(transportTotal),
-        totalAmount: Number(grandTotal),
+        gst: roundMoney(gst),
+        transportCharge: roundMoney(transportTotal),
+        totalAmount: roundMoney(grandTotal),
       };
 
       // Only create the payment session (no DB order yet)
@@ -650,12 +691,7 @@ const ShoppingCart = () => {
                     const isNearMax =
                       stock !== null && stock > 0 && qty >= Math.max(1, stock - 2);
 
-                    const itemGstRate =
-                      item.gst !== undefined &&
-                      item.gst !== "" &&
-                      Number(item.gst) > 0
-                        ? Number(item.gst)
-                        : 0;
+                    const itemGstRate = getGstRate(item);
                     const isNew = isNewProduct(item);
                     const offerText = getOfferLabel(item);
                     const itemTransport = getTransportCharge(item);
@@ -767,7 +803,7 @@ const ShoppingCart = () => {
                                 }}
                               >
                                 <Truck size={12} />
-                                Transport: ₹{itemTransport.toLocaleString()}
+                                Transport: {formatINR(itemTransport)}
                               </span>
                             )}
                           </div>
@@ -778,14 +814,14 @@ const ShoppingCart = () => {
                               className="font-medium"
                               style={{ color: INK }}
                             >
-                              ₹{unitPrice.toLocaleString()}
+                              {formatINR(unitPrice)}
                             </span>
                             {originalPrice && originalPrice > unitPrice && (
                               <span
                                 className="line-through text-xs ml-1.5"
                                 style={{ color: MUTED }}
                               >
-                                ₹{originalPrice.toLocaleString()}
+                                {formatINR(originalPrice)}
                               </span>
                             )}
                           </p>
@@ -859,14 +895,14 @@ const ShoppingCart = () => {
                                 className="text-base font-extrabold"
                                 style={{ color: AMBER_DARK }}
                               >
-                                ₹{lineTotal.toLocaleString()}
+                                {formatINR(lineTotal)}
                               </p>
                               {itemTransport > 0 && (
                                 <p
                                   className="text-[11px] font-semibold mt-0.5"
                                   style={{ color: "#92560A" }}
                                 >
-                                  + ₹{itemTransport.toLocaleString()} transport
+                                  + {formatINR(itemTransport)} transport
                                 </p>
                               )}
                             </div>
@@ -924,7 +960,7 @@ const ShoppingCart = () => {
                   >
                     <span>Subtotal</span>
                     <span className="font-semibold" style={{ color: INK }}>
-                      ₹{subTotal.toLocaleString()}
+                      {formatINR(subTotal)}
                     </span>
                   </div>
                   {gst > 0 && (
@@ -934,7 +970,7 @@ const ShoppingCart = () => {
                     >
                       <span>Estimated GST</span>
                       <span className="font-semibold" style={{ color: INK }}>
-                        ₹{Math.round(gst).toLocaleString()}
+                        {formatINR(gst)}
                       </span>
                     </div>
                   )}
@@ -956,7 +992,7 @@ const ShoppingCart = () => {
                           Transport charge
                         </span>
                         <span>
-                          + ₹{Math.round(transportTotal).toLocaleString()}
+                          + {formatINR(transportTotal)}
                         </span>
                       </div>
                       <p
@@ -978,7 +1014,7 @@ const ShoppingCart = () => {
                     className="text-xl font-extrabold"
                     style={{ color: AMBER_DARK }}
                   >
-                    ₹{grandTotal.toLocaleString()}
+                    {formatINR(grandTotal)}
                   </span>
                 </div>
                 <button
@@ -1070,7 +1106,7 @@ const ShoppingCart = () => {
                   className="font-bold text-sm"
                   style={{ color: AMBER_DARK }}
                 >
-                  ₹{confirmedOrderData?.totalAmount?.toLocaleString()}
+                  {formatINR(confirmedOrderData?.totalAmount)}
                 </span>
               </div>
               <div
